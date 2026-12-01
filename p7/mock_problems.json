@@ -1,0 +1,92 @@
+[
+  {
+    "id": "M01",
+    "title": "无符号进位状态联写",
+    "cases": 24,
+    "encoding": "practice-v1"
+  },
+  {
+    "id": "M02",
+    "title": "原子读取并清零",
+    "cases": 24,
+    "encoding": "practice-v1"
+  },
+  {
+    "id": "M03",
+    "title": "两级寄存器栈",
+    "cases": 24,
+    "encoding": "practice-v1"
+  },
+  {
+    "id": "M04",
+    "title": "一次性令牌运算",
+    "cases": 24,
+    "encoding": "practice-v1"
+  },
+  {
+    "id": "M05",
+    "title": "带校验的整字读取",
+    "cases": 24,
+    "encoding": "practice-v1"
+  },
+  {
+    "id": "M06",
+    "title": "比较后封存写入",
+    "cases": 24,
+    "encoding": "practice-v1"
+  },
+  {
+    "id": "M07",
+    "title": "预算扣减与结果联写",
+    "cases": 24,
+    "encoding": "practice-v1"
+  },
+  {
+    "id": "M08",
+    "title": "带提交记录的间接调用",
+    "cases": 24,
+    "encoding": "practice-v1"
+  },
+  {
+    "id": "M09",
+    "title": "寄存器有效标记",
+    "cases": 24,
+    "encoding": "practice-v1"
+  },
+  {
+    "id": "M10",
+    "title": "双缓冲配置切换",
+    "cases": 24,
+    "encoding": "practice-v1"
+  },
+  {
+    "id": "M11",
+    "title": "异常统计与原子确认",
+    "cases": 24,
+    "encoding": "practice-v1"
+  },
+  {
+    "id": "M12",
+    "title": "可编程字节合并",
+    "cases": 24,
+    "encoding": "practice-v1"
+  },
+  {
+    "id": "M13",
+    "title": "地址保留与条件写入",
+    "cases": 24,
+    "encoding": "practice-v1"
+  },
+  {
+    "id": "M14",
+    "title": "逐字节CRC状态更新",
+    "cases": 24,
+    "encoding": "practice-v1"
+  },
+  {
+    "id": "M15",
+    "title": "游标流式写入",
+    "cases": 24,
+    "encoding": "practice-v1"
+  }
+]

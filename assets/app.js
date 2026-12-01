@@ -476,7 +476,7 @@ function buildBankList(filter = '') {
     { stage: 'P4', group: 'exam2025', label: '2025 真题' },
     { stage: 'P5', prefix: 'Q', label: '往年题' }, { stage: 'P5', prefix: 'M', label: '模拟题' }, { stage: 'P5', prefix: 'X', label: 'BLZTAL 补充题' },
     { stage: 'P6', prefix: 'Q', label: '往年题' }, { stage: 'P6', prefix: 'M', label: '模拟题' },
-    { stage: 'P7', group: 'base', label: '基本强测' }, { stage: 'P7', group: 'exam', label: '课上题' },
+    { stage: 'P7', group: 'base', label: '基本强测' }, { stage: 'P7', group: 'exam', label: '课上题' }, { stage: 'P7', group: 'mock', label: '创新模拟题' },
   ].filter((desc) => !state.stage || desc.stage === state.stage);
   let html = '';
   let shown = 0;
@@ -1049,11 +1049,20 @@ const VIEW_META = {
 
 const ANNOUNCEMENTS = [
   {
+    date: '2026-12-01',
+    tag: 'P7 模拟题',
+    title: 'P7 创新模拟题 15 题、360 点上线',
+    body: `<p>新增 <b>P7 创新模拟题</b> M01—M15，每题 24 点，共 <b>360 点</b>。题目来自独立题目册，沿用 P7 顶层端口，不等同于往年 Q01—Q11。</p>
+      <p>覆盖无符号进位状态联写、原子读清零、寄存器栈、一次性令牌、整字校验、条件封存、预算扣减、间接调用提交、有效标记、双缓冲、异常确认、字节合并、地址保留、CRC 和游标写入。</p>
+      <p>P7 现有 <b>27 个题组 / 848 个测试点</b>；全站 <b>153 个题组 / 3159 个测试点</b>。</p>`,
+    actions: [['#/exam/P7', '打开 P7'], ['#/problem/P7-M01', '看 M01']],
+  },
+  {
     date: '2026-11-28',
     tag: 'P7 更新',
     title: 'P7 评测上线：12 个题组、488 个测试点',
     body: `<p>P7 五级流水线 CPU 的强测与 11 道课上题已接入：基础强测 <b>224 点</b>（原有指令、冒险、CP0、异常、外部中断、双 Timer、运行中复位），课上题 Q01—Q11 各 24 点，共 <b>264 点</b>。</p>
-      <p>全站变为 <b>138 个题组 / 2799 个测试点</b>。P7 需要外置 IM/DM 端口、CP0、Timer 与 interrupt；题目册和接口规范在 <code>p7/</code>。</p>
+      <p>全站变为 <b>153 个题组 / 3159 个测试点</b>。P7 需要外置 IM/DM 端口、CP0、Timer 与 interrupt；题目册和接口规范在 <code>p7/</code>。</p>
       <ul>
         <li>Q01 syscall、Q02 teq、Q03 tltiu、Q04 kernel space、Q05 privileged instruction；</li>
         <li>Q06 EBase、Q07 withdraw、Q08 Watch、Q09 Memory Limitation、Q10 monitor、Q11 Integer Overflow。</li>
@@ -1696,7 +1705,7 @@ function openHistory() {
 
 const HELP_HTML = `
   <h3>这是什么</h3>
-  <p>本页面是 P3 / P4 / P5 / P6 / P7 练习包的本机评测页：P3 的 26 个题组（283 点）、P4 的 18 个题组（60 点）、P5 的 40 道题（960 点）、P6 的 42 道题（1008 点）、P7 的 12 个题组（488 点），共 138 个题组、2799 个测试点。页面只监听 <code>127.0.0.1</code>。</p>
+  <p>本页面是 P3 / P4 / P5 / P6 / P7 练习包的本机评测页：P3 的 26 个题组（283 点）、P4 的 18 个题组（60 点）、P5 的 40 道题（960 点）、P6 的 42 道题（1008 点）、P7 的 27 个题组（848 点），共 153 个题组、3159 个测试点。页面只监听 <code>127.0.0.1</code>。</p>
   <h3>使用步骤</h3>
   <p>1. 在题库中选择题目，确认编码模式；<br>
      2. P3 提交一个 Logisim <code>.circ</code> 文件；P4 / P5 / P6 提交 ZIP 或全部 <code>.v</code> / <code>.vh</code> 文件；<br>
