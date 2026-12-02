@@ -4,14 +4,14 @@
     "name": "P7基本CPU强测",
     "format": "原有指令、CP0、异常与中断、Timer、运行中复位",
     "encoding_bits": null,
-    "encoding_note": "P7 不新增基础指令；沿用题目册公共说明中的 P7 端口与 CP0/Timer 行为。",
+    "encoding_note": "不增加指令编码，沿用本题涉及的原有指令。",
     "original_bits": null,
     "original": null,
     "kind": "base",
-    "description": "P7 基础 CPU 强测：原有指令、冒险、CP0、异常、外部中断、双 Timer 和运行中复位。",
-    "rtl": "按 P7 公共说明执行；顶层 mips 使用外置 IM/DM、CP0、Timer 和外部中断端口。",
-    "other": "224 个数据点（B001—B224）。B181—B200 为 Timer 约束检查，B201—B216 为运行中复位，B217 起检查中断屏蔽与 IP。",
-    "source": "P7 评测数据点（488 点）",
+    "description": "实现带 CP0、异常、中断和双 Timer 的五级流水线 CPU。检查原有指令的功能、数据依赖、控制转移、异常处理、外设访问以及运行中复位。",
+    "rtl": "PC 复位值：0x3000\n异常与中断入口：0x4180",
+    "other": "共 224 点。顶层为 mips，使用外置 IM、DM 和 interrupt 接口。原有指令、CP0、Timer、延迟槽与异常规则均按 P7 基础规范执行。",
+    "source": "P7 基本强测",
     "stage": "P7",
     "group": "base",
     "path": "tests/00_P7基本CPU强测",
@@ -6707,21 +6707,23 @@
         },
         "oracle_mode": "exact"
       }
-    ]
+    ],
+    "example": "lw $t0, 0($t1)",
+    "encoding_variants": []
   },
   "Q01": {
     "id": "Q01",
     "name": "syscall",
     "format": "syscall",
-    "encoding_bits": null,
-    "encoding_note": "标准简化形式 `000000 00000000000000000000 001100`，即 0x0000000c。原历史题面的非零 code 字段范围未取得；本册练习使用 code 为 0。",
+    "encoding_bits": "000000 00000 00000 00000 00000 001100",
+    "encoding_note": "",
     "original_bits": null,
     "original": null,
     "kind": "custom",
-    "description": "执行此指令时产生系统调用异常，异常码为 8。CPU 负责记录异常并进入异常处理入口，不按 GRF[2] 的值替用户程序打印、读入或退出",
-    "rtl": "if (ExcCode == 5'd0 && is_syscall)\n    ExcCode = 5'd8;",
-    "other": "按公共说明提交异常，不写通用寄存器或内存。取指地址异常优先于识别到的 syscall。S02 的“当作 RI”用于说明检测和流水方式，不能据此把系统调用的异常码写成 RI 的 10。S01 未保存原编码和完整题面，本题采用标准 syscall 行为补齐。",
-    "source": "P7 评测数据点（488 点）",
+    "description": "执行 syscall 时产生系统调用异常，异常码为 8。不写通用寄存器或内存。",
+    "rtl": "系统调用异常：ExcCode ← 8",
+    "other": "取指地址异常优先。EPC、BD 和异常入口按 P7 基础规则处理。",
+    "source": "P7 课上练习",
     "stage": "P7",
     "group": "exam",
     "path": "tests/01_课上考试P7/Q01",
@@ -7242,21 +7244,23 @@
         },
         "oracle_mode": "exact"
       }
-    ]
+    ],
+    "example": "syscall",
+    "encoding_variants": []
   },
   "Q02": {
     "id": "Q02",
     "name": "teq",
     "format": "teq rs, rt",
-    "encoding_bits": null,
-    "encoding_note": "采用标准 TEQ 的 code=0 形式 `000000 rs rt 0000000000 110100`。历史回忆未附原平台编码，不能将该标准补全称为原编码。",
+    "encoding_bits": "000000 rs rt 00000 00000 110100",
+    "encoding_note": "",
     "original_bits": null,
     "original": null,
     "kind": "custom",
-    "description": "若两个源寄存器的 32 位值完全相等，产生 Trap 异常，异常码为 13；不相等时正常顺序执行。两种情况下均不写通用寄存器和内存",
-    "rtl": "if (ExcCode == 5'd0 && GRF[rs] == GRF[rt])\n    ExcCode = 5'd13;",
-    "other": "源寄存器值须经过正常的转发或暂停处理。rs、rt 可以相同，也可以为 0。即使在译码级比较，也要将异常信息跟随受害指令传递，不能越过更老的指令立即修改 CP0。",
-    "source": "P7 评测数据点（488 点）",
+    "description": "比较 rs、rt 的完整 32 位值。两者相等时产生 Trap 异常，异常码为 13；不相等时顺序执行。两种情况都不写通用寄存器或内存。",
+    "rtl": "相等时：Trap（13）",
+    "other": "rs、rt 可以相同，也可以为 $0。取指地址异常优先。",
+    "source": "P7 课上练习",
     "stage": "P7",
     "group": "exam",
     "path": "tests/01_课上考试P7/Q02",
@@ -7741,21 +7745,23 @@
         },
         "oracle_mode": "exact"
       }
-    ]
+    ],
+    "example": "teq $t0, $t1",
+    "encoding_variants": []
   },
   "Q03": {
     "id": "Q03",
     "name": "tltiu",
     "format": "tltiu rs, immediate",
-    "encoding_bits": null,
-    "encoding_note": "`000001 rs 01011 immediate16`。opcode 为 REGIMM 的 000001；S03 页面写成 000000，与名称及指令手册矛盾，本册采用校正值。",
+    "encoding_bits": "000001 rs 01011 immediate16",
+    "encoding_note": "",
     "original_bits": null,
     "original": null,
     "kind": "custom",
-    "description": "先将 16 位立即数符号扩展至 32 位，再把扩展结果和 rs 都按无符号数比较。rs 严格小于扩展结果时产生 Trap 异常，异常码为 13，否则顺序执行。不写通用寄存器",
-    "rtl": "reg [31:0] immediate32;\nimmediate32 = {{16{immediate[15]}}, immediate};\nif (ExcCode == 5'd0 && GRF[rs] < immediate32)\n    ExcCode = 5'd13;",
-    "other": "名称中的 u 指无符号比较，不表示立即数零扩展。只有 rs 是通用寄存器源，编码中的 01011 是子操作码，不能把它当成 rt 源或目的。",
-    "source": "P7 评测数据点（488 点）",
+    "description": "把 16 位立即数符号扩展为 32 位，再将扩展结果与 rs 都按无符号数比较。rs 严格小于扩展结果时产生 Trap 异常，异常码为 13；否则顺序执行。不写通用寄存器或内存。",
+    "rtl": "比较值 ← 符号扩展后的 immediate\n满足描述中的小于关系时：Trap（13）",
+    "other": "名称中的 u 表示无符号比较。立即数仍做符号扩展。编码中的 01011 是固定子操作码，不是源寄存器。",
+    "source": "P7 课上练习",
     "stage": "P7",
     "group": "exam",
     "path": "tests/01_课上考试P7/Q03",
@@ -8240,21 +8246,23 @@
         },
         "oracle_mode": "exact"
       }
-    ]
+    ],
+    "example": "tltiu $t0, -1",
+    "encoding_variants": []
   },
   "Q04": {
     "id": "Q04",
     "name": "kernel_space",
     "format": "沿用原有指令格式",
     "encoding_bits": null,
-    "encoding_note": "不增加指令，修改取指、load、store 的权限检查。",
+    "encoding_note": "不增加指令编码，沿用本题涉及的原有指令。",
     "original_bits": null,
     "original": null,
     "kind": "custom",
-    "description": "SR[1]=0 为用户态，SR[1]=1 为内核态。0x0000 至 0x417f 为用户地址空间，两种模式都可按原规则访问。0x4180 至 0x7fff 为内核地址空间，用户态取指或读数据产生 AdEL，用户态写数据产生 AdES",
-    "rtl": "if (ExcCode == 5'd0 && !SR[1]\n    && PC >= 32'h00004180 && PC <= 32'h00007fff)\n    ExcCode = 5'd4;\n\nif (ExcCode == 5'd0 && !SR[1]\n    && address >= 32'h00004180\n    && address <= 32'h00007fff) begin\n    if (is_load)  ExcCode = 5'd4;\n    if (is_store) ExcCode = 5'd5;\nend",
-    "other": "第一段针对取指，第二段针对访存，在流水实现中分别与原检查合并，不在同一条非访存指令上使用无意义的 address。用户态访问内核 IM 产生的取指 AdEL 优先于该处读出的指令可能产生的 RI、syscall 或 Ov。内核态仍保留对齐、合法地址和外设只读寄存器等原有检查。",
-    "source": "P7 评测数据点（488 点）",
+    "description": "SR[1]=0 表示用户态，SR[1]=1 表示内核态。0x0000～0x417f 为用户地址空间，两种模式均可按基础规则访问；0x4180～0x7fff 为内核地址空间，只允许内核态访问。用户态在内核空间取指或读取数据，产生 AdEL；写数据产生 AdES。",
+    "rtl": "越权取指或读取：AdEL（4）\n越权写入：AdES（5）",
+    "other": "地址对齐、合法范围和外设读写限制仍然有效。取指 AdEL 优先于该处指令可能产生的其他异常。异常入口按内核态执行，eret 返回后按返回时的模式判断。",
+    "source": "P7 课上练习",
     "stage": "P7",
     "group": "exam",
     "path": "tests/01_课上考试P7/Q04",
@@ -8739,21 +8747,23 @@
         },
         "oracle_mode": "exact"
       }
-    ]
+    ],
+    "example": "lw $t0, 0x7f00($0)",
+    "encoding_variants": []
   },
   "Q05": {
     "id": "Q05",
     "name": "privileged_instruction",
     "format": "mfc0 rt, rd、mtc0 rt, rd",
     "encoding_bits": null,
-    "encoding_note": "不增加指令，改变 mfc0、mtc0 的执行权限。",
+    "encoding_note": "",
     "original_bits": null,
     "original": null,
     "kind": "custom",
-    "description": "在 SR[28] 增加 CU0。内核态允许执行 mfc0、mtc0；用户态只有 CU0=1 时允许。用户态 CU0=0 时，这两条指令产生 RI，异常码为 10，且不能产生原本的寄存器读写效果。复位 SR=0x10000000",
-    "rtl": "if (ExcCode == 5'd0 && (is_mfc0 || is_mtc0)\n    && !SR[1] && !SR[28])\n    ExcCode = 5'd10;\n\nif (!Req && ExcCode == 5'd0) begin\n    if (is_mfc0) GRF[rt] <= CP0[rd];\n    // mtc0 仍按原 CP0 可写字段写入。\nend",
-    "other": "本题只明确约束 mfc0、mtc0，不擅自扩展到 eret。原文“CU1 为 1”按同段定义解释为 CU0。SR 的读回必须保留第 28 位，不能仍只实现原来的低位有效域。",
-    "source": "P7 评测数据点（488 点）",
+    "description": "在 Status 的 SR[28] 增加 CU0。内核态始终允许执行 mfc0、mtc0；用户态只有 CU0=1 时允许执行。用户态且 CU0=0 时执行这两条指令，产生 RI 异常，异常码为 10，并取消其寄存器读写效果。",
+    "rtl": "无权限访问 CP0：RI（10）",
+    "other": "SR 复位为 0x10000000，CU0 可通过 mtc0 修改并由 mfc0 读回。权限依据本条指令执行前的 SR 判断。本题不改变 eret 的权限规则。",
+    "source": "P7 课上练习",
     "stage": "P7",
     "group": "exam",
     "path": "tests/01_课上考试P7/Q05",
@@ -9240,6 +9250,17 @@
         },
         "oracle_mode": "exact"
       }
+    ],
+    "example": "mtc0 $0, $12\nmfc0 $t0, $12",
+    "encoding_variants": [
+      {
+        "name": "mfc0",
+        "encoding_bits": "010000 00000 rt rd 00000 000000"
+      },
+      {
+        "name": "mtc0",
+        "encoding_bits": "010000 00100 rt rd 00000 000000"
+      }
     ]
   },
   "Q06": {
@@ -9247,14 +9268,14 @@
     "name": "EBase",
     "format": "mfc0 rt, $15、mtc0 rt, $15",
     "encoding_bits": null,
-    "encoding_note": "沿用 mfc0、mtc0。CP0 15 号寄存器在本题中用作 32 位 EBase。",
+    "encoding_note": "",
     "original_bits": null,
     "original": null,
     "kind": "custom",
-    "description": "EBase 保存异常和中断处理入口，可以用 mfc0 读取、mtc0 写入。响应任何异常或有效外部中断时，跳到 EBase 中的地址。复位 EBase=0x4180。EPC 和 Cause 的保存方式沿用公共说明",
-    "rtl": "if (!Req && is_mtc0 && rd == 5'd15)\n    CP0[15] <= GRF[rt];\n\nif (!Req && is_mfc0 && rd == 5'd15)\n    GRF[rt] <= CP0[15];\n\nif (Req)\n    PC <= CP0[15];",
-    "other": "按题面使用全部 32 位，不套用真实 MIPS EBase 的部分位域和掩码。本册用于练习的入口均保证为合法、对齐且已有 handler 的指令地址；原存档没有给出非法 EBase 的完整处理规则。",
-    "source": "P7 评测数据点（488 点）",
+    "description": "在 CP0 的 15 号寄存器增加 32 位 EBase，保存异常和中断处理入口。可用 mfc0 读取、mtc0 写入。接受异常或有效中断时，跳到 EBase 保存的地址。",
+    "rtl": "异常或中断入口：PC ← CP0[15]",
+    "other": "EBase 复位为 0x4180，全部 32 位均可读写。测试保证写入的是合法、字对齐且已放置处理程序的 IM 地址。EPC、Cause 和 BD 的保存规则保持不变。",
+    "source": "P7 课上练习",
     "stage": "P7",
     "group": "exam",
     "path": "tests/01_课上考试P7/Q06",
@@ -9832,21 +9853,32 @@
         },
         "oracle_mode": "exact"
       }
+    ],
+    "example": "mtc0 $t0, $15",
+    "encoding_variants": [
+      {
+        "name": "mfc0",
+        "encoding_bits": "010000 00000 rt 01111 00000 000000"
+      },
+      {
+        "name": "mtc0",
+        "encoding_bits": "010000 00100 rt 01111 00000 000000"
+      }
     ]
   },
   "Q07": {
     "id": "Q07",
     "name": "withdraw",
     "format": "withdraw",
-    "encoding_bits": null,
-    "encoding_note": "0x04000000，即 `000001 00000000000000000000000000`。这是回忆明确给出的唯一合法编码，不能仅检查 opcode 就把同 opcode 的任意指令当成 withdraw。",
+    "encoding_bits": "000001 00000 00000 00000 00000 000000",
+    "encoding_note": "",
     "original_bits": null,
     "original": null,
     "kind": "custom",
-    "description": "在 CP0 增加 4 个 32 位寄存器：18 号存允许撤销地址的上界，19 号存下界，20 号存最近一次成功 sw 的字节地址，21 号存该次 sw 写入之前的旧整字。4 个寄存器均允许 mfc0 读取，只有 18、19 号允许 mtc0 写入",
-    "rtl": "reg has_sw; reg [31:0] old_word;\nif (is_sw && ExcCode == 5'd0 && !Req) begin\n    old_word = m_data_rdata;\n    CP0[20] <= address;\n    CP0[21] <= old_word;\n    has_sw <= 1'b1;\nend\nif (is_withdraw && has_sw && ExcCode == 5'd0) begin\n    if (CP0[20] < CP0[19] || CP0[20] >= CP0[18])\n        ExcCode = 5'd5;\nend\nif (is_withdraw && has_sw\n    && ExcCode == 5'd0 && !Req)\n    DM[CP0[20][31:2]] <= CP0[21];",
-    "other": "m_data_rdata 取原 sw 写入前、对应其地址的整字读数，不能从更改写地址后的总线上误取。练习补全：复位新增寄存器和 has_sw 为 0；上下界字对齐，按 0 <= 下界 <= 上界 <= 0x3000 构造。用于建立撤销记录的 sw 只访问 DM，外设 sw 是否建立记录不作为本册测试要求。",
-    "source": "P7 评测数据点（488 点）",
+    "description": "增加四个 32 位 CP0 寄存器：18 号为撤销地址上界，19 号为下界，20 号为最近一次成功 sw 的字节地址，21 号为该次 sw 写入前的旧整字。四者均可 mfc0，只有 18、19 号可 mtc0。\n\nwithdraw 撤销最近一次成功的 DM 整字写入。从未成功执行 sw 时，withdraw 无效果；否则，保存的地址必须满足下界包含、上界不包含的范围要求。范围内恢复旧整字，范围外产生 AdES，异常码为 5。",
+    "rtl": "撤销成功：Memory[CP0[20]] ← CP0[21]",
+    "other": "新增寄存器复位为 0。上下界字对齐，满足 0≤下界≤上界≤0x3000。失败或被中断取消的 sw 不更新记录，sb、sh 不更新记录。withdraw 不更新或消耗记录，连续执行会恢复同一旧值。",
+    "source": "P7 课上练习",
     "stage": "P7",
     "group": "exam",
     "path": "tests/01_课上考试P7/Q07",
@@ -10340,21 +10372,23 @@
         },
         "oracle_mode": "exact"
       }
-    ]
+    ],
+    "example": "withdraw",
+    "encoding_variants": []
   },
   "Q08": {
     "id": "Q08",
     "name": "Watch",
     "format": "沿用原有指令格式",
     "encoding_bits": null,
-    "encoding_note": "不增加指令。新增 CP0 18 号 WatchLo、19 号 WatchHi，均为完整 32 位寄存器，允许 mfc0、mtc0 读写。",
+    "encoding_note": "不增加指令编码，沿用本题涉及的原有指令。",
     "original_bits": null,
     "original": null,
     "kind": "custom",
-    "description": "WatchLo[31:16] 零扩展后是被监视的指令地址；WatchLo[15:0] 零扩展后是被监视的数据字节地址。WatchHi[0] 为总使能，bit1 使能 store 监视，bit2 使能 load 监视，bit3 使能 PC 监视",
-    "rtl": "reg [31:0] watched_pc;\nwatched_pc = {16'b0, CP0[18][31:16]};\nif (ExcCode == 5'd0 && CP0[19][0] && CP0[19][3]\n    && PC == watched_pc)\n    ExcCode = 5'd23;",
-    "other": "本册整理的异常顺序为取指 AdEL、IMWatch、指令本身更晚发现的异常；对于数据访问，原有 AdEL/AdES 优先于 DMWatch。原回忆在 DM 段写成 IMWatch，并出现 Watch[1]、[16:0]、[32:2] 等笔误，本册按其寄存器定义和字节范围描述解释。若需严格复刻被笔误影响的原平台行为，现有回忆不足以最终确认。",
-    "source": "P7 评测数据点（488 点）",
+    "description": "增加两个 32 位 CP0 寄存器：18 号 WatchLo、19 号 WatchHi，复位为 0，均可 mfc0、mtc0。WatchLo 高 16 位给出被监视的指令地址，低 16 位给出被监视的数据字节地址，两者分别零扩展。\n\nWatchHi 的 bit0 为总开关，bit1、bit2、bit3 分别控制 store、load、PC 监视。总开关和对应开关同时打开时，指令 PC 等于被监视 PC，或一次数据访问覆盖被监视字节，均产生 Watch 异常，异常码为 23。",
+    "rtl": "指令地址命中：IMWatch（23）\n数据字节命中：DMWatch（23）",
+    "other": "访存覆盖范围按 lb/sb 的 1 字节、lh/sh 的 2 字节、lw/sw 的 4 字节计算。被监视的数据字节不要求对齐。优先级为取指 AdEL、IMWatch、该指令后续异常；原有访存 AdEL/AdES 优先于 DMWatch。被监视指令不产生原本的写入或乘除效果。",
+    "source": "P7 课上练习",
     "stage": "P7",
     "group": "exam",
     "path": "tests/01_课上考试P7/Q08",
@@ -10851,21 +10885,23 @@
         },
         "oracle_mode": "exact"
       }
-    ]
+    ],
+    "example": "mtc0 $t0, $18\nmtc0 $t1, $19",
+    "encoding_variants": []
   },
   "Q09": {
     "id": "Q09",
     "name": "Memory_Limitation",
     "format": "沿用原有指令格式",
     "encoding_bits": null,
-    "encoding_note": "不增加指令。新增 CP0 18 号 LowerLimit、19 号 UpperLimit，均为 32 位，允许 mfc0、mtc0 读写。",
+    "encoding_note": "不增加指令编码，沿用本题涉及的原有指令。",
     "original_bits": null,
     "original": null,
     "kind": "custom",
-    "description": "18、19 号的低 16 位分别零扩展为限制区间的下界和上界，区间为 [下界,上界)。两寄存器高 16 位中 1 的总数为奇数时，该区间只读，写入报 AdES；为偶数时，该区间只写，读取报 AdEL",
-    "rtl": "reg [32:0] first_byte, after_last, lower, upper;\nreg read_only;\nfirst_byte = {1'b0, address};\nafter_last = first_byte + bytes;\nlower = {17'b0, CP0[18][15:0]};\nupper = {17'b0, CP0[19][15:0]};\nread_only = ^{CP0[18][31:16], CP0[19][31:16]};\n\nif (ExcCode == 5'd0 && lower < upper\n    && first_byte < upper && after_last > lower) begin\n    if (is_store && read_only)  ExcCode = 5'd5;\n    if (is_load && !read_only)  ExcCode = 5'd4;\nend",
-    "other": "归约异或直接计算这 32 位中 1 的总数的奇偶，是 Verilog 运算符。练习补全：复位两个新增寄存器为 0。限制范围只覆盖 DM；其他地址仍遵守原有规则，不因为区间设置而获得新的访问权限。",
-    "source": "P7 评测数据点（488 点）",
+    "description": "增加两个可 mfc0、mtc0 的 32 位寄存器：CP0[18] 为 LowerLimit，CP0[19] 为 UpperLimit，复位均为 0。两者低 16 位分别零扩展为下界和上界，限定下界包含、上界不包含的 DM 区间。\n\n统计这两个寄存器高 16 位中 1 的总数。总数为奇数时，区间只读，写入产生 AdES（5）；总数为偶数时，区间只写，读取产生 AdEL（4）。一次访存只要涉及任意受限字节，就应用该限制。",
+    "rtl": "违规读取：AdEL（4）\n违规写入：AdES（5）",
+    "other": "保证 0≤下界≤上界≤0x3000，边界不一定对齐。上下界相等表示空区间，不限制访问。原有地址和对齐异常优先，区间外访问遵循基础规则。",
+    "source": "P7 课上练习",
     "stage": "P7",
     "group": "exam",
     "path": "tests/01_课上考试P7/Q09",
@@ -11350,21 +11386,23 @@
         },
         "oracle_mode": "exact"
       }
-    ]
+    ],
+    "example": "mtc0 $t0, $18\nmtc0 $t1, $19",
+    "encoding_variants": []
   },
   "Q10": {
     "id": "Q10",
     "name": "monitor",
     "format": "monitor rt, rd",
-    "encoding_bits": null,
-    "encoding_note": "回忆仅确认 opcode=011110 及 rt、rd 两个字段。为便于本册练习，补成 `011110 00000 rt rd 00000000000`；中间 rs 位置和低 11 位取 0 是练习编码，不声称为原平台完整编码。",
+    "encoding_bits": "011110 00000 rt rd 00000 000000",
+    "encoding_note": "",
     "original_bits": null,
     "original": null,
     "kind": "custom",
-    "description": "新增 CP0 18、19、20 号寄存器，分别保存 DMboundaryHI、DMboundaryLO、DMEnable，复位均为 0。它们允许 mfc0 读取，仅允许 monitor 写入；mtc0 写这三者无效果。monitor 写原 CP0 12 至 15 号无效果",
-    "rtl": "if (is_monitor && ExcCode == 5'd0) begin\n    if (rd == 5'd18 && GRF[rt] < CP0[19])\n        ExcCode = 5'd5;\n    if (rd == 5'd19 && GRF[rt] > CP0[18])\n        ExcCode = 5'd5;\nend\nif (is_monitor && !Req && ExcCode == 5'd0) begin\n    if (rd == 5'd18 || rd == 5'd19 || rd == 5'd20)\n        CP0[rd] <= GRF[rt];\nend",
-    "other": "不能把两个 16 位数直接比较来代替数 1。上下界比较按无符号数，计数器至少 5 位以表示 16。回忆没有写明 monitor 访问其他未列编号的规则，本册只练习 12 至 15、18 至 20 号，不补造其余编号的效果。",
-    "source": "P7 评测数据点（488 点）",
+    "description": "增加三个 32 位 CP0 寄存器：18 号 DMboundaryHI 为上界，19 号 DMboundaryLO 为下界，20 号 DMEnable 为控制值。三者复位为 0，可 mfc0，但只能由 monitor 写入。\n\nmonitor 用 rt 的值更新 rd 指定的寄存器。更新上界后不得小于旧下界，更新下界后不得大于旧上界；不满足时产生 AdES（5），保留原值。更新控制值不检查大小。\n\n控制值高 16 位中 1 的个数严格大于低 16 位中 1 的个数时，开启 sw 监视。开启后，sw 写入的全部 4 个字节必须位于下界包含、上界不包含的区间内，否则产生 AdES（5）。",
+    "rtl": "合法 monitor：CP0[rd] ← GRF[rt]\n违规修改边界或 sw：AdES（5）",
+    "other": "monitor 仅更新 18、19、20 号，访问其他编号无效果；mtc0 写这三者无效果。sb、sh 不受新增监视限制。比较地址和边界时按无符号数处理。原有访存异常优先。",
+    "source": "P7 课上练习",
     "stage": "P7",
     "group": "exam",
     "path": "tests/01_课上考试P7/Q10",
@@ -11849,21 +11887,23 @@
         },
         "oracle_mode": "exact"
       }
-    ]
+    ],
+    "example": "monitor $t0, $18",
+    "encoding_variants": []
   },
   "Q11": {
     "id": "Q11",
     "name": "Integer_Overflow",
     "format": "沿用 add rd, rs, rt、addi rt, rs, immediate、sub rd, rs, rt",
     "encoding_bits": null,
-    "encoding_note": "不增加指令，修改 add、addi、sub 的异常规则。",
+    "encoding_note": "",
     "original_bits": null,
     "original": null,
     "kind": "custom",
-    "description": "新增 CP0 18 号 OvCtrl，32 位；19 号 OvBound 保存 16 位无符号阈值，两者复位为 0，可用 mfc0、mtc0 读写。OvCtrl[0] 是检测总开关，bit1 控制 add、addi，bit2 控制 sub",
-    "rtl": "reg [31:0] a, b, result, magnitude;\nreg normal_overflow, enable_check;\na = GRF[rs];\nb = is_addi ? {{16{immediate[15]}}, immediate} : GRF[rt];\nresult = is_sub ? a - b : a + b;\nif (is_sub)\n    normal_overflow = (a[31] != b[31])\n                   && (result[31] != a[31]);\nelse\n    normal_overflow = (a[31] == b[31])\n                   && (result[31] != a[31]);\nmagnitude = result[31] ? (~result + 32'd1) : result;\nenable_check = CP0[18][0]\n             && (((is_add || is_addi) && CP0[18][1])\n                 || (is_sub && CP0[18][2]));\nif (ExcCode == 5'd0 && enable_check\n    && (normal_overflow\n        || magnitude > {16'b0, CP0[19][15:0]}))\n    ExcCode = 5'd12;",
-    "other": "本段仅用于这三条指令，未响应异常时按原目的寄存器规则写 result。题源保证 OvBound 不大于 0x7fff。对 19 号的高 16 位，回忆没有给出保留规则，本册练习约定写入时只保留低 16 位、读回高 16 位为 0；该约定不是已核实的原平台要求。",
-    "source": "P7 评测数据点（488 点）",
+    "description": "增加两个可 mfc0、mtc0 的寄存器：CP0[18] 为 32 位 OvCtrl；CP0[19] 的低 16 位为无符号阈值 OvBound，高 16 位写入丢弃、读回为 0。两者复位均为 0。OvCtrl 的 bit0 为总开关，bit1 控制 add、addi，bit2 控制 sub。\n\n总开关和本条指令的类别开关同时打开时，若发生通常的 32 位有符号溢出，或低 32 位结果按补码解释的绝对值严格大于 OvBound，产生 Ov（12），不写目的寄存器。对应检测关闭时，只保留低 32 位结果正常写回。",
+    "rtl": "检测触发：Ov（12）\n未触发：目的寄存器 ← 低 32 位运算结果",
+    "other": "保证 OvBound≤0x7fff。结果绝对值等于阈值允许写回。普通有符号溢出即使得到较小的回绕结果，也应在检测开启时报告。访存地址计算的 AdEL、AdES 规则不变。",
+    "source": "P7 课上练习",
     "stage": "P7",
     "group": "exam",
     "path": "tests/01_课上考试P7/Q11",
@@ -12348,21 +12388,36 @@
         },
         "oracle_mode": "exact"
       }
+    ],
+    "example": "add $t0, $t1, $t2",
+    "encoding_variants": [
+      {
+        "name": "add",
+        "encoding_bits": "000000 rs rt rd 00000 100000"
+      },
+      {
+        "name": "addi",
+        "encoding_bits": "001000 rs rt immediate16"
+      },
+      {
+        "name": "sub",
+        "encoding_bits": "000000 rs rt rd 00000 100010"
+      }
     ]
   },
   "M01": {
     "id": "M01",
     "name": "无符号进位状态联写",
     "format": "uaddc rd, rs, rt",
-    "encoding_bits": null,
-    "encoding_note": "011100 rs rt rd 00000 000001。",
+    "encoding_bits": "011100 rs rt rd 00000 000001",
+    "encoding_note": "",
     "original_bits": null,
     "original": null,
     "kind": "custom",
-    "description": "uaddc 将两个源值按无符号数相加，把低 32 位写入 rd，并同时更新进位状态。累计进位一旦为 1，后续没有进位也不自动清零；软件可通过 mtc0 清除。普通 add、addi、sub 不修改此状态，uaddc 自身不产生算术 Ov",
-    "rtl": "reg [32:0] sum;\nsum = {1'b0, GRF[rs]} + {1'b0, GRF[rt]};\nif (ExcCode == 0 && !Req) begin\n    GRF[rd] <= sum[31:0];\n    CP0[18][0] <= sum[32];\n    CP0[18][1] <= CP0[18][1] | sum[32];\nend",
-    "other": "rd=0 仅丢弃 GRF 写入，进位状态仍更新。rs、rt、rd 可以重叠，读取的是本条指令执行前的源值。",
-    "source": "P7 创新模拟题（15 题 360 点）",
+    "description": "增加 CP0[18] CarryState，复位为 0，仅低 2 位可读写，高位读回 0。bit0 记录最近一次 uaddc 的进位，bit1 记录是否累计出现过进位，可通过 mtc0 清除。\n\nuaddc 将 rs、rt 作为无符号数相加，把低 32 位写入 rd，并更新两种进位状态。没有新进位时，累计进位保留原值。普通 add、addi、sub 不修改该状态。",
+    "rtl": "GRF[rd] ← 无符号和的低 32 位\n本次进位 ← 和的第 32 位\n累计进位 ← 旧累计进位 | 本次进位",
+    "other": "uaddc 不产生算术 Ov。rd=$0 仍更新进位状态。源目的重叠时使用旧源值。",
+    "source": "P7 模拟题",
     "stage": "P7",
     "group": "mock",
     "path": "tests/M01",
@@ -12691,21 +12746,23 @@
         "labels": {},
         "oracle_mode": "exact"
       }
-    ]
+    ],
+    "example": "uaddc $t0, $t1, $t2",
+    "encoding_variants": []
   },
   "M02": {
     "id": "M02",
     "name": "原子读取并清零",
     "format": "ldclr rt, offset(rs)",
-    "encoding_bits": null,
-    "encoding_note": "110010 rs rt immediate16。",
+    "encoding_bits": "110010 rs rt immediate16",
+    "encoding_note": "",
     "original_bits": null,
     "original": null,
     "kind": "custom",
-    "description": "有效地址为 GRF[rs] 加符号扩展立即数。ldclr 把该地址的旧整字写入 rt，并在同一次成功操作中把该整字清零。只允许访问 DM。需要在内存写入之前取得旧值",
-    "rtl": "reg [31:0] old_word;\nold_word = m_data_rdata;\nif (ExcCode == 0 && !Req) begin\n    GRF[rt] <= old_word;\n    DM[address[31:2]] <= 32'd0;\nend",
-    "other": "按 lw 的规则检测地址运算有符号溢出、字对齐和访问范围，异常码为 4；Timer、IM、中断响应地址均不允许。rt=0 仍然清零内存。对外恢复为正常整字写接口，byteen 必须为 1111。",
-    "source": "P7 创新模拟题（15 题 360 点）",
+    "description": "ldclr 读取指定 DM 地址的旧整字，写入 rt，同时把该整字清零。有效地址为 rs 加符号扩展的 offset。两项效果必须同时成功或同时取消。",
+    "rtl": "GRF[rt] ← 旧 Memory[address]\nMemory[address] ← 0",
+    "other": "只允许字对齐的 DM 地址。按 lw 检查地址运算溢出、对齐和范围，错误报 AdEL（4）。rt=$0 仍清零内存。对外为整字写入，byteen=1111。",
+    "source": "P7 模拟题",
     "stage": "P7",
     "group": "mock",
     "path": "tests/M02",
@@ -13034,21 +13091,23 @@
         "labels": {},
         "oracle_mode": "exact"
       }
-    ]
+    ],
+    "example": "ldclr $t0, 0($t1)",
+    "encoding_variants": []
   },
   "M03": {
     "id": "M03",
     "name": "两级寄存器栈",
     "format": "rpush rs；rpop rd",
     "encoding_bits": null,
-    "encoding_note": "rpush：011100 rs 00000 00000 00000 000010；rpop：011100 00000 00000 rd 00000 000011。",
+    "encoding_note": "",
     "original_bits": null,
     "original": null,
     "kind": "custom",
-    "description": "rpush 把 rs 压入容量为 2 的硬件寄存器栈。rpop 把最近压入的值写入 rd，清零对应槽，并减小深度。满栈压入或空栈弹出产生异常码 16，且不改变栈和 GRF",
-    "rtl": "if (is_rpush && depth == 2) ExcCode = 5'd16;\nif (is_rpop && depth == 0) ExcCode = 5'd16;\nif (ExcCode == 0 && !Req) begin\n    if (is_rpush) begin\n        if (depth == 0) CP0[18] <= GRF[rs];\n        else            CP0[19] <= GRF[rs];\n        depth <= depth + 1;\n    end\n    if (is_rpop) begin\n        GRF[rd] <= depth == 2 ? CP0[19] : CP0[18];\n        if (depth == 2) CP0[19] <= 0;\n        else            CP0[18] <= 0;\n        depth <= depth - 1;\n    end\nend",
-    "other": "depth 表示 CP0[20]。rpop $0 仍然弹出并清槽；rpush $0 压入数值 0。槽位在弹出后必须清零，以便 mfc0 读回验证。",
-    "source": "P7 创新模拟题（15 题 360 点）",
+    "description": "增加容量为 2 的寄存器栈。CP0[18]、CP0[19] 分别保存底槽、顶槽，CP0[20] 保存深度，均复位为 0，只允许 mfc0。\n\nrpush 将 rs 压栈；rpop 将栈顶值写入 rd，清空该槽并弹出。满栈压入或空栈弹出产生异常 16，保留所有原状态。",
+    "rtl": "rpush：栈顶 ← GRF[rs]，深度加 1\nrpop：GRF[rd] ← 旧栈顶，清槽，深度减 1",
+    "other": "rpush $0 压入数值 0；rpop $0 仍弹出并清槽。mtc0 写三个新增寄存器无效果。",
+    "source": "P7 模拟题",
     "stage": "P7",
     "group": "mock",
     "path": "tests/M03",
@@ -13377,6 +13436,17 @@
         "labels": {},
         "oracle_mode": "exact"
       }
+    ],
+    "example": "rpush $t0\nrpop $t1",
+    "encoding_variants": [
+      {
+        "name": "rpush",
+        "encoding_bits": "011100 rs 00000 00000 00000 000010"
+      },
+      {
+        "name": "rpop",
+        "encoding_bits": "011100 00000 00000 rd 00000 000011"
+      }
     ]
   },
   "M04": {
@@ -13384,14 +13454,14 @@
     "name": "一次性令牌运算",
     "format": "gopen rs；guse rd, rs, rt",
     "encoding_bits": null,
-    "encoding_note": "gopen：011100 rs 00000 00000 00000 000100；guse：011100 rs rt rd 00000 000101。",
+    "encoding_note": "",
     "original_bits": null,
     "original": null,
     "kind": "custom",
-    "description": "gopen 用 rs 替换令牌并置有效位。guse 要求令牌有效且 rs 等于令牌，成功时把 rt 与令牌的按位异或写入 rd，并消耗有效位。无令牌或令牌不匹配产生异常码 17，失败不消耗令牌",
-    "rtl": "if (is_guse && (!valid || GRF[rs] != token))\n    ExcCode = 5'd17;\nif (ExcCode == 0 && !Req) begin\n    if (is_gopen) begin\n        token <= GRF[rs]; valid <= 1;\n    end\n    if (is_guse) begin\n        GRF[rd] <= GRF[rt] ^ token;\n        valid <= 0;\n    end\nend",
-    "other": "token、valid 对应 CP0[18]、CP0[19][0]。令牌数值为 0 也可以有效。gopen 可覆盖尚未消费的旧令牌。guse 的 rd=0 仍消费令牌，但失败或被中断取消时不消费。",
-    "source": "P7 创新模拟题（15 题 360 点）",
+    "description": "CP0[18] 保存 32 位令牌，CP0[19] 的 bit0 表示令牌是否有效，高位读回 0；二者复位为 0，只允许 mfc0。\n\ngopen 用 rs 替换令牌并使其有效。guse 要求令牌有效且 rs 等于令牌；成功时将 rt 与令牌按位异或，写入 rd，并消耗令牌。无令牌或不匹配时产生异常 17，失败不消耗令牌。",
+    "rtl": "gopen：令牌 ← GRF[rs]，有效位置 1\nguse 成功：GRF[rd] ← GRF[rt] ^ 令牌，有效位清零",
+    "other": "数值 0 可以是有效令牌。gopen 可以替换尚未消费的令牌。rd=$0 的 guse 仍消费令牌。mtc0 写新增寄存器无效果。",
+    "source": "P7 模拟题",
     "stage": "P7",
     "group": "mock",
     "path": "tests/M04",
@@ -13720,21 +13790,32 @@
         "labels": {},
         "oracle_mode": "exact"
       }
+    ],
+    "example": "gopen $t0\nguse $t1, $t0, $t2",
+    "encoding_variants": [
+      {
+        "name": "gopen",
+        "encoding_bits": "011100 rs 00000 00000 00000 000100"
+      },
+      {
+        "name": "guse",
+        "encoding_bits": "011100 rs rt rd 00000 000101"
+      }
     ]
   },
   "M05": {
     "id": "M05",
     "name": "带校验的整字读取",
     "format": "plw rt, offset(rs)",
-    "encoding_bits": null,
-    "encoding_note": "110011 rs rt immediate16。",
+    "encoding_bits": "110011 rs rt immediate16",
+    "encoding_note": "",
     "original_bits": null,
     "original": null,
     "kind": "custom",
-    "description": "plw 只访问 DM，先读取整字。使能关闭时直接返回旧整字；使能开启时，将四个字节按位异或，必须等于期望校验字节，否则产生异常码 18，禁止写 rt。普通 lw、lh、lb 不进行此校验",
-    "rtl": "reg [7:0] checksum;\nchecksum = word[7:0] ^ word[15:8]\n         ^ word[23:16] ^ word[31:24];\nif (ExcCode == 0 && CP0[19][0]\n    && checksum != CP0[18][7:0])\n    ExcCode = 5'd18;\nif (ExcCode == 0 && !Req) GRF[rt] <= word;",
-    "other": "word 为当前地址的旧整字。原有 lw 地址检查先于校验失败，包括有符号地址运算溢出；非 DM 地址不允许，报 AdEL=4。rt=0 仍需执行校验，不能把它当作无操作。",
-    "source": "P7 创新模拟题（15 题 360 点）",
+    "description": "CP0[18] 的低 8 位保存期望校验字节，CP0[19] 的 bit0 为使能，均复位为 0，可 mfc0、mtc0，其余位写入丢弃、读回 0。\n\nplw 读取一个 DM 整字。校验关闭时直接写入 rt；校验开启时，将该字的四个字节按位异或，结果必须等于期望字节，否则产生异常 18，不写 rt。",
+    "rtl": "校验值 ← 四个字节的按位异或\n读取成功：GRF[rt] ← Memory[address]",
+    "other": "仅允许字对齐的 DM 访问，地址为 rs 加符号扩展 offset。先按 lw 检查地址运算溢出、对齐和范围，地址异常 AdEL（4）优先于校验异常。rt=$0 仍校验。普通 load 不做此校验。",
+    "source": "P7 模拟题",
     "stage": "P7",
     "group": "mock",
     "path": "tests/M05",
@@ -14063,21 +14144,23 @@
         "labels": {},
         "oracle_mode": "exact"
       }
-    ]
+    ],
+    "example": "plw $t0, 0($t1)",
+    "encoding_variants": []
   },
   "M06": {
     "id": "M06",
     "name": "比较后封存写入",
     "format": "sseal rt, offset(rs)",
-    "encoding_bits": null,
-    "encoding_note": "110100 rs rt immediate16。",
+    "encoding_bits": "110100 rs rt immediate16",
+    "encoding_note": "",
     "original_bits": null,
     "original": null,
     "kind": "custom",
-    "description": "sseal 只允许访问 DM。仅当地址当前保存的旧整字等于 CP0[18] 时，才把 rt 的旧值写入内存，并将成功次数加 1；不匹配产生异常码 19。每次成功写都计数，即使新旧数据相等",
-    "rtl": "if (ExcCode == 0 && m_data_rdata != CP0[18])\n    ExcCode = 5'd19;\nif (ExcCode == 0 && !Req) begin\n    DM[address[31:2]] <= GRF[rt];\n    CP0[19] <= CP0[19] + 32'd1;\nend",
-    "other": "有效地址和原有 sw 相同，原有对齐、DM 范围及地址运算溢出异常优先，报 AdES=5。比较完整 32 位。普通 sw 不增加成功次数；失败不写内存、不计数。",
-    "source": "P7 创新模拟题（15 题 360 点）",
+    "description": "CP0[18] 为期望旧整字，可 mfc0、mtc0；CP0[19] 为成功写入次数，仅 mfc0。两者均为 32 位，复位为 0。\n\nsseal 比较指定 DM 地址的旧整字与期望值，完全相等才把 rt 写入内存，并将成功次数加 1。不匹配产生异常 19，不写内存、不计数。",
+    "rtl": "写入成功：Memory[address] ← GRF[rt]\n成功次数 ← 成功次数 + 1",
+    "other": "有效地址为 rs 加符号扩展 offset，仅允许字对齐的 DM 地址。原有 sw 地址异常 AdES（5）优先。新旧数据相等也算成功写入，计数按 32 位回绕。普通 sw 不计数，mtc0 写计数无效果。",
+    "source": "P7 模拟题",
     "stage": "P7",
     "group": "mock",
     "path": "tests/M06",
@@ -14406,21 +14489,23 @@
         "labels": {},
         "oracle_mode": "exact"
       }
-    ]
+    ],
+    "example": "sseal $t0, 0($t1)",
+    "encoding_variants": []
   },
   "M07": {
     "id": "M07",
     "name": "预算扣减与结果联写",
     "format": "dstep rd, rs",
-    "encoding_bits": null,
-    "encoding_note": "011100 rs 00000 rd 00000 000110。",
+    "encoding_bits": "011100 rs 00000 rd 00000 000110",
+    "encoding_note": "",
     "original_bits": null,
     "original": null,
     "kind": "custom",
-    "description": "dstep 检查剩余预算是否足够支付步长。足够时先扣减预算，把 rs 加扣减后的预算写入 rd，并把步长累加到累计消耗量；不足产生异常码 20，所有状态保持",
-    "rtl": "reg [31:0] step, remaining;\nstep = {16'b0, CP0[19][15:0]};\nif (CP0[18] < step) ExcCode = 5'd20;\nremaining = CP0[18] - step;\nif (ExcCode == 0 && !Req) begin\n    GRF[rd] <= GRF[rs] + remaining;\n    CP0[18] <= remaining;\n    CP0[20] <= CP0[20] + step;\nend",
-    "other": "所有加减按低 32 位回绕，不产生算术 Ov。预算等于步长允许执行。步长为 0 时允许执行，累计消耗不变。rd=0 仍然扣减并累计。19 号高 16 位读回 0，20 号不能通过 mtc0 修改。",
-    "source": "P7 创新模拟题（15 题 360 点）",
+    "description": "CP0[18] 保存 32 位剩余预算，CP0[19] 的低 16 位保存步长，均可 mfc0、mtc0；19 号高位读回 0。CP0[20] 为只读的 32 位累计消耗量。三者复位为 0。\n\ndstep 在预算足够时扣除步长，把 rs 加扣除后的剩余预算写入 rd，并将步长累加到累计消耗量。不足时产生异常 20，全部状态保持。",
+    "rtl": "新预算 ← 旧预算 - 步长\nGRF[rd] ← GRF[rs] + 新预算\n累计消耗 ← 旧累计消耗 + 步长",
+    "other": "预算等于步长允许执行，步长为 0 也允许执行。rd=$0 仍扣减预算并累计。加减仅保留低 32 位，不产生算术 Ov；mtc0 写累计消耗无效果。",
+    "source": "P7 模拟题",
     "stage": "P7",
     "group": "mock",
     "path": "tests/M07",
@@ -14749,21 +14834,23 @@
         "labels": {},
         "oracle_mode": "exact"
       }
-    ]
+    ],
+    "example": "dstep $t0, $t1",
+    "encoding_variants": []
   },
   "M08": {
     "id": "M08",
     "name": "带提交记录的间接调用",
     "format": "jstamp rs",
-    "encoding_bits": null,
-    "encoding_note": "011100 rs 00000 00000 00000 000111。",
+    "encoding_bits": "011100 rs 00000 00000 00000 000111",
+    "encoding_note": "",
     "original_bits": null,
     "original": null,
     "kind": "custom",
-    "description": "jstamp 从 rs 取得目标。目标必须字对齐且位于 IM 的 0x3000 至 0x6ffc；否则本条 jstamp 产生异常码 21。目标合法时，将 PC+8 写入 GRF[31]，更新次数和最近目标，并在执行一个普通延迟槽后跳转",
-    "rtl": "if (GRF[rs][1:0] != 0 || GRF[rs] < 32'h3000\n    || GRF[rs] >= 32'h7000) ExcCode = 5'd21;\nif (ExcCode == 0 && !Req) begin\n    GRF[31] <= PC + 8;\n    CP0[18] <= CP0[18] + 1;\n    CP0[19] <= GRF[rs];\n    // 执行当前延迟槽后，下一取指地址为旧 GRF[rs]。\nend",
-    "other": "目标验证属于本条指令的同步异常，不能推迟成目标处的取指 AdEL。失败时不写链接、不更新记录、不执行其年轻延迟槽。成功调用的延迟槽若另有异常，调用已完成的链接和记录保留，EPC、BD 按延迟槽规则保存。允许 rs=31，必须使用更新链接之前的旧源值。不测试分支或跳转位于另一分支的延迟槽。",
-    "source": "P7 创新模拟题（15 题 360 点）",
+    "description": "CP0[18] 为成功调用次数，CP0[19] 为最近成功目标，均为 32 位、复位为 0，仅允许 mfc0。\n\njstamp 从 rs 取得目标。目标字对齐且位于 0x3000～0x6ffc 时，把 PC+8 写入 $31，更新调用记录，执行一个延迟槽后跳转。目标不合法时，本条 jstamp 产生异常 21，不链接、不更新记录，也不执行其年轻延迟槽。",
+    "rtl": "GRF[31] ← PC + 8\n调用次数加 1，最近目标 ← 旧 GRF[rs]\n执行延迟槽后：PC ← 旧 GRF[rs]",
+    "other": "允许 rs=$31，使用写链接前的旧值。调用次数按 32 位回绕。成功调用的延迟槽若发生异常，已完成的调用记录和链接保留，EPC、BD 按延迟槽规则保存。mtc0 写新增寄存器无效果。",
+    "source": "P7 模拟题",
     "stage": "P7",
     "group": "mock",
     "path": "tests/M08",
@@ -15092,21 +15179,23 @@
         "labels": {},
         "oracle_mode": "exact"
       }
-    ]
+    ],
+    "example": "jstamp $t0",
+    "encoding_variants": []
   },
   "M09": {
     "id": "M09",
     "name": "寄存器有效标记",
     "format": "vmark rs；vread rd, rs",
     "encoding_bits": null,
-    "encoding_note": "vmark：011100 rs 00000 00000 00000 001000；vread：011100 rs 00000 rd 00000 001001。",
+    "encoding_note": "",
     "original_bits": null,
     "original": null,
     "kind": "custom",
-    "description": "vmark 将指定编号的寄存器标记为有效，不读取其数据，也不写 GRF。vread 只有源寄存器标记有效才允许复制数据到 rd，并将 rd 标记为有效；否则产生异常码 22。其他任何成功的非零 GRF 写入，都清除其目的寄存器的有效位",
-    "rtl": "if (is_vread && !ValidMask[rs]) ExcCode = 5'd22;\nif (ExcCode == 0 && !Req) begin\n    if (is_vmark) ValidMask[rs] <= 1;\n    if (is_vread) begin\n        GRF[rd] <= GRF[rs];\n        if (rd != 0) ValidMask[rd] <= 1;\n    end\n    // 其他成功指令写 GRF[dst] 且 dst!=0 时，\n    // 在对应程序顺序位置清除 ValidMask[dst]。\nend",
-    "other": "按程序顺序处理标记更新与普通 GRF 写入。mfc0、lw、jal 等也属于普通 GRF 写入。vread 的 rs=rd 时，先检查旧标记，再写回并保持有效；vread rd,$0 返回 0 且标记目的。vmark $0 不改变固定有效状态。异常和中断取消的指令不改变标记。",
-    "source": "P7 创新模拟题（15 题 360 点）",
+    "description": "CP0[18] 为只读的 32 位 ValidMask，复位为 1，第 i 位对应 GRF[i]，bit0 永远为 1。\n\nvmark 按 rs 的寄存器编号将对应位标为有效，不读取其数值。vread 仅在源标记有效时复制 rs 到 rd，并将目的标为有效；否则产生异常 22。其他任何成功的非零 GRF 写入，都清除该目的的有效位，包括 mfc0、load 和链接写入。",
+    "rtl": "vmark：ValidMask[rs] ← 1\nvread 成功：GRF[rd] ← GRF[rs]，目的标记有效",
+    "other": "所有标记变化按程序顺序生效。rs=rd 的 vread 检查旧标记，成功后保持有效。$0 永远有效，向 $0 写入不改变标记。异常或中断取消的指令不改变标记，mtc0 写 ValidMask 无效果。",
+    "source": "P7 模拟题",
     "stage": "P7",
     "group": "mock",
     "path": "tests/M09",
@@ -15435,6 +15524,17 @@
         "labels": {},
         "oracle_mode": "exact"
       }
+    ],
+    "example": "vmark $t0\nvread $t1, $t0",
+    "encoding_variants": [
+      {
+        "name": "vmark",
+        "encoding_bits": "011100 rs 00000 00000 00000 001000"
+      },
+      {
+        "name": "vread",
+        "encoding_bits": "011100 rs 00000 rd 00000 001001"
+      }
     ]
   },
   "M10": {
@@ -15442,14 +15542,14 @@
     "name": "双缓冲配置切换",
     "format": "ccommit；mix rd, rs",
     "encoding_bits": null,
-    "encoding_note": "ccommit：011100 00000 00000 00000 00000 001010；mix：011100 rs 00000 rd 00000 001011。",
+    "encoding_note": "",
     "original_bits": null,
     "original": null,
     "kind": "custom",
-    "description": "软件先写 Shadow，ccommit 成功时同时交换 Active 与 Shadow，并增加切换次数。mix 使用当前 Active 的低 5 位作为循环左移位数，将 rs 循环左移后与完整 Active 按位异或，结果写入 rd。写 Shadow 不立即改变 mix 行为",
-    "rtl": "reg [4:0] shift;\nreg [31:0] rotated;\nshift = CP0[18][4:0];\nrotated = shift == 0 ? GRF[rs] :\n    (GRF[rs] << shift) | (GRF[rs] >> (32-shift));\nif (ExcCode == 0 && !Req) begin\n    if (is_ccommit) begin\n        CP0[18] <= CP0[19];\n        CP0[19] <= CP0[18];\n        CP0[20] <= CP0[20] + 1;\n    end\n    if (is_mix) GRF[rd] <= rotated ^ CP0[18];\nend",
-    "other": "交换使用两者旧值。相等配置也算一次成功切换。mix 不更新配置或计数。rd=0 丢弃结果；ccommit 被中断撤销时两份配置和次数都保持。",
-    "source": "P7 创新模拟题（15 题 360 点）",
+    "description": "CP0[18] 为当前配置 Active，CP0[19] 为待用配置 Shadow，CP0[20] 为切换次数，均为 32 位、复位为 0。三者可 mfc0，仅 Shadow 可 mtc0。\n\nccommit 同时交换两份配置，并将切换次数加 1。mix 取 Active 低 5 位作为循环左移位数，将 rs 循环左移后与完整 Active 异或，写入 rd。写 Shadow 不立即改变 mix 的结果。",
+    "rtl": "ccommit：交换 Active、Shadow，切换次数加 1\nmix：GRF[rd] ← 循环左移后的 GRF[rs] ^ Active",
+    "other": "交换使用两份旧值，相等配置也计一次切换。位数为 0 表示不移位。计数按 32 位回绕，mix 不更新配置或计数。mtc0 写 Active、切换次数无效果。",
+    "source": "P7 模拟题",
     "stage": "P7",
     "group": "mock",
     "path": "tests/M10",
@@ -15778,21 +15878,32 @@
         "labels": {},
         "oracle_mode": "exact"
       }
+    ],
+    "example": "ccommit\nmix $t0, $t1",
+    "encoding_variants": [
+      {
+        "name": "ccommit",
+        "encoding_bits": "011100 00000 00000 00000 00000 001010"
+      },
+      {
+        "name": "mix",
+        "encoding_bits": "011100 rs 00000 rd 00000 001011"
+      }
     ]
   },
   "M11": {
     "id": "M11",
     "name": "异常统计与原子确认",
     "format": "estat rd",
-    "encoding_bits": null,
-    "encoding_note": "011100 00000 00000 rd 00000 001100。",
+    "encoding_bits": "011100 00000 00000 rd 00000 001100",
+    "encoding_note": "",
     "original_bits": null,
     "original": null,
     "kind": "custom",
-    "description": "每次 CPU 实际接受异常或中断时，在位图中置对应异常码的位，饱和计数加 1，保存受害指令真实 PC。外部中断按异常码 0 统计。estat 成功时返回清除前的整个位图，然后同时清零位图和计数，保留最近 PC",
-    "rtl": "if (Req) begin\n    EventMap[accepted_code] <= 1;\n    if (EventCount != 8'hff) EventCount <= EventCount + 1;\n    LastPC <= victim_PC;\nend else if (is_estat && ExcCode == 0) begin\n    GRF[rd] <= EventMap;\n    EventMap <= 0;\n    EventCount <= 0;\nend",
-    "other": "这里 Req 表示实际接受的异常或中断，accepted_code 采用 CP0 本次接受的异常码；同时到来时按公共中断优先规则只统计中断。异常受害者处于延迟槽时 LastPC 保存槽内 PC，EPC 仍按通常规则保存分支 PC。Req 时只执行统计，不执行被取消的 estat；返回重试后才能确认。estat $0 仍清零统计。IP 位变化、eret 和被屏蔽的中断不单独计数。",
-    "source": "P7 创新模拟题（15 题 360 点）",
+    "description": "CP0[18] 为 32 位事件位图，CP0[19] 为 8 位饱和计数，CP0[20] 为最近受害指令的真实 PC，复位均为 0。全部可 mfc0，仅计数可 mtc0，写入保留低 8 位，高位读回 0。\n\n每次 CPU 实际接受异常或中断，置位位图中对应异常码的一位，计数加 1，保存受害 PC。外部中断按异常码 0 统计。estat 返回清除前的位图，同时清零位图和计数，保留最近 PC。",
+    "rtl": "接受事件：置对应位、饱和计数、记录受害 PC\nestat：GRF[rd] ← 旧事件位图，清零位图和计数",
+    "other": "计数到 255 后保持。中断与同步异常同时到来时只统计被接受的中断。延迟槽事件记录槽内真实 PC，EPC 仍保存分支 PC。被中断取消的 estat 不清统计；estat $0 仍清统计。eret、IP 变化和被屏蔽中断不单独计数。",
+    "source": "P7 模拟题",
     "stage": "P7",
     "group": "mock",
     "path": "tests/M11",
@@ -16121,21 +16232,23 @@
         "labels": {},
         "oracle_mode": "exact"
       }
-    ]
+    ],
+    "example": "estat $t0",
+    "encoding_variants": []
   },
   "M12": {
     "id": "M12",
     "name": "可编程字节合并",
     "format": "smerge rt, offset(rs)",
-    "encoding_bits": null,
-    "encoding_note": "110101 rs rt immediate16。",
+    "encoding_bits": "110101 rs rt immediate16",
+    "encoding_note": "",
     "original_bits": null,
     "original": null,
     "kind": "custom",
-    "description": "smerge 只允许访问字对齐的 DM 地址。ByteMask 的第 i 位为 1 时，用 rt 的第 i 字节覆盖内存对应字节，为 0 时保留旧字节。成功后，把本次掩码按位或到历史通道中",
-    "rtl": "integer i;\nif (ExcCode == 0 && !Req) begin\n    for (i=0; i<4; i=i+1)\n        if (CP0[18][i])\n            DM[address[31:2]][i*8 +: 8] <= GRF[rt][i*8 +: 8];\n    CP0[19] <= CP0[19] | CP0[18];\nend",
-    "other": "对外 m_data_byteen 必须等于 ByteMask，不能用整字写模拟最终结果。掩码为 0 时不产生任何 DM 写事件，但仍检查地址。原有 sw 地址对齐、地址运算溢出和范围错误优先，报 AdES=5；所有外设地址禁止。普通 sb、sh、sw 不更新历史通道。",
-    "source": "P7 创新模拟题（15 题 360 点）",
+    "description": "CP0[18] 的低 4 位为 ByteMask，可 mfc0、mtc0；CP0[19] 为历史使用通道的按位或，仅 mfc0。两者复位为 0，无效高位读回 0。\n\nsmerge 对指定 DM 整字逐字节合并。掩码第 i 位为 1 时，用 rt 第 i 字节覆盖内存对应字节；为 0 时保留旧字节。成功后把本次掩码累计到历史通道中。",
+    "rtl": "选中通道：内存字节 ← GRF[rt] 对应字节\n历史通道 ← 旧历史通道 | ByteMask",
+    "other": "有效地址为 rs 加符号扩展 offset，仅允许字对齐的 DM 地址，地址错误报 AdES（5）。掩码为 0 仍检查地址，但不产生 DM 写事件。m_data_byteen 必须等于掩码，不能用整字写代替。普通 store 不更新历史通道。",
+    "source": "P7 模拟题",
     "stage": "P7",
     "group": "mock",
     "path": "tests/M12",
@@ -16464,21 +16577,23 @@
         "labels": {},
         "oracle_mode": "exact"
       }
-    ]
+    ],
+    "example": "smerge $t0, 0($t1)",
+    "encoding_variants": []
   },
   "M13": {
     "id": "M13",
     "name": "地址保留与条件写入",
     "format": "lres rt, offset(rs)；scond rt, offset(rs)",
     "encoding_bits": null,
-    "encoding_note": "lres：110110 rs rt immediate16；scond：110111 rs rt immediate16。",
+    "encoding_note": "",
     "original_bits": null,
     "original": null,
     "kind": "custom",
-    "description": "lres 返回 DM 旧整字，并保留该地址所属的 16 字节块。scond 在保留有效且块匹配时把 rt 的旧值写入 DM，并把 1 写入 rt；不匹配时不写内存，把 0 写入 rt。无论成功失败，合法的 scond 都清除有效位",
-    "rtl": "if (is_lres && ExcCode == 0 && !Req) begin\n    GRF[rt] <= m_data_rdata;\n    ReserveAddr <= address & 32'hfffffff0;\n    ReserveValid <= 1;\nend\nif (is_scond && ExcCode == 0 && !Req) begin\n    success = ReserveValid &&\n        ReserveAddr == (address & 32'hfffffff0);\n    if (success) DM[address[31:2]] <= old_GRF_rt;\n    GRF[rt] <= success ? 1 : 0;\n    ReserveValid <= 0;\nend",
-    "other": "仅 DM 可访问。lres 地址错误报 AdEL=4；scond 即使没有保留也先检查地址，错误报 AdES=5。地址运算有符号溢出仍检测。任何成功普通 sb、sh、sw 写入保留块任一字节都会清除有效位，其他块的写不影响。任何实际接受的异常或中断也清有效位；首地址保留旧值。普通 load 不影响。rt=0 仍能建立保留或提交写入。",
-    "source": "P7 创新模拟题（15 题 360 点）",
+    "description": "CP0[18] 保存保留的 16 字节块首地址，CP0[19] 的 bit0 表示保留有效，其余位读回 0。二者复位为 0，仅 mfc0。\n\nlres 返回 DM 旧整字，并保留该地址所属的 16 字节块。scond 在保留有效且块匹配时，将 rt 的旧值写入内存，再向 rt 写 1；不匹配时不写内存，向 rt 写 0。地址合法的 scond 无论成功失败，均清除保留有效位。",
+    "rtl": "lres：GRF[rt] ← Memory[address]，建立块保留\nscond：GRF[rt] ← 成功为 1、失败为 0",
+    "other": "地址为 rs 加符号扩展 offset，仅 DM 可访问。先检查地址运算溢出、字对齐和范围；lres 错误报 AdEL（4），scond 错误报 AdES（5）。成功普通 store 写入保留块的任意字节会使保留失效，其他块不影响。实际接受异常或中断也清有效位，首地址保留旧值。rt=$0 仍执行其他效果。",
+    "source": "P7 模拟题",
     "stage": "P7",
     "group": "mock",
     "path": "tests/M13",
@@ -16807,21 +16922,32 @@
         "labels": {},
         "oracle_mode": "exact"
       }
+    ],
+    "example": "lres $t0, 0($t1)\nscond $t0, 0($t1)",
+    "encoding_variants": [
+      {
+        "name": "lres",
+        "encoding_bits": "110110 rs rt immediate16"
+      },
+      {
+        "name": "scond",
+        "encoding_bits": "110111 rs rt immediate16"
+      }
     ]
   },
   "M14": {
     "id": "M14",
     "name": "逐字节CRC状态更新",
     "format": "crcstep rd, rs",
-    "encoding_bits": null,
-    "encoding_note": "011100 rs 00000 rd 00000 001101。",
+    "encoding_bits": "011100 rs 00000 rd 00000 001101",
+    "encoding_note": "",
     "original_bits": null,
     "original": null,
     "kind": "custom",
-    "description": "crcstep 将 rs 的低 8 位并入当前 CRC，执行 8 次反射 CRC32 单步运算，将新状态同时写入 rd 和 CP0[18]，字节数加 1。多项式固定为 0xedb88320，不进行最终取反",
-    "rtl": "integer i;\nreg [31:0] value;\nvalue = CP0[18] ^ {24'b0, GRF[rs][7:0]};\nfor (i=0; i<8; i=i+1) begin\n    if (value[0]) value = (value >> 1) ^ 32'hedb88320;\n    else          value = value >> 1;\nend\nif (ExcCode == 0 && !Req) begin\n    GRF[rd] <= value;\n    CP0[18] <= value;\n    CP0[19] <= {24'b0, CP0[19][7:0] + 8'd1};\nend",
-    "other": "使用逻辑右移。rs 高 24 位不参与计算。rd=0 仍更新 CRC 和字节数。mtc0 修改 CRC 不清字节数。字节数从 255 到 0 回绕，不饱和。可以采用组合计算或多周期实现，只要符合顺序语义及本包周期上限。",
-    "source": "P7 创新模拟题（15 题 360 点）",
+    "description": "CP0[18] 为 CRC 状态，复位为 0xffffffff，可 mfc0、mtc0；CP0[19] 为只读的 8 位字节计数，复位为 0，高位读回 0。\n\ncrcstep 把 rs 的低字节并入反射 CRC32。先将该字节零扩展后与旧 CRC 异或，再进行 8 次处理：逻辑右移一位，原最低位为 1 时再与 0xedb88320 异或。新 CRC 同时写入 rd 和 CP0[18]，字节数加 1。不进行最终取反。",
+    "rtl": "GRF[rd]、CP0[18] ← 更新后的 CRC\n字节计数加 1",
+    "other": "rs 高 24 位不参与计算。计数从 255 回绕到 0。rd=$0 仍更新 CRC 和计数。mtc0 修改 CRC 不清计数，mtc0 写计数无效果。",
+    "source": "P7 模拟题",
     "stage": "P7",
     "group": "mock",
     "path": "tests/M14",
@@ -17150,21 +17276,23 @@
         "labels": {},
         "oracle_mode": "exact"
       }
-    ]
+    ],
+    "example": "crcstep $t0, $t1",
+    "encoding_variants": []
   },
   "M15": {
     "id": "M15",
     "name": "游标流式写入",
     "format": "psw rs",
-    "encoding_bits": null,
-    "encoding_note": "011100 rs 00000 00000 00000 001110。",
+    "encoding_bits": "011100 rs 00000 00000 00000 001110",
+    "encoding_note": "",
     "original_bits": null,
     "original": null,
     "kind": "custom",
-    "description": "psw 使用当前游标作为写地址，将 rs 写入 DM。成功后游标加步进，累计异或与 rs 异或，成功次数加 1。游标不是从指令立即数或通用寄存器计算的",
-    "rtl": "if (Cursor[1:0] != 0 || Cursor >= 32'h3000)\n    ExcCode = 5'd5;\nif (ExcCode == 0 && !Req) begin\n    DM[Cursor[31:2]] <= GRF[rs];\n    Cursor <= Cursor + Stride;\n    CP0[20] <= CP0[20] ^ GRF[rs];\n    CP0[21] <= CP0[21] + 1;\nend",
-    "other": "游标错误报 AdES=5，禁止访问所有外设。步进可以为正、负或 0，游标更新只保留低 32 位，本次不因更新后的下一地址非法而报错；下一次 psw 才检查新游标。普通 sw 不更新游标和统计。rs=0 正常写零并计数。",
-    "source": "P7 创新模拟题（15 题 360 点）",
+    "description": "CP0[18] 为游标 Cursor，复位为 0；CP0[19] 为步进 Stride，复位为 4。二者为 32 位，可 mfc0、mtc0。CP0[20] 为累计异或，CP0[21] 为成功次数，均为 32 位、复位为 0，仅 mfc0。\n\npsw 将 rs 写入当前游标指定的 DM 整字。成功后，游标加步进，累计异或与 rs 异或，成功次数加 1。游标错误产生 AdES（5），本次写入和全部状态更新都取消。",
+    "rtl": "Memory[旧 Cursor] ← GRF[rs]\nCursor ← 旧 Cursor + Stride\n累计异或更新，成功次数加 1",
+    "other": "游标必须字对齐且位于 DM。步进可以为正、负或 0，更新仅保留低 32 位；下一地址非法时，在下一次 psw 才报错。成功次数按 32 位回绕。rs=$0 仍写零并计数。普通 sw 不更新游标和统计。",
+    "source": "P7 模拟题",
     "stage": "P7",
     "group": "mock",
     "path": "tests/M15",
@@ -17493,6 +17621,8 @@
         "labels": {},
         "oracle_mode": "exact"
       }
-    ]
+    ],
+    "example": "psw $t0",
+    "encoding_variants": []
   }
 }

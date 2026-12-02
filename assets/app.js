@@ -370,6 +370,12 @@ function exampleFor(format) {
 }
 
 function encodingTable(spec) {
+  if (spec.encoding_variants?.length) {
+    return spec.encoding_variants.map((variant) => `<div class="enc-variant">
+      <div class="fmt">${esc(variant.name)}</div>
+      ${encodingTable({ ...spec, ...variant, encoding_variants: null })}
+    </div>`).join('');
+  }
   const raw = bitsFor(spec, state.encoding);
   if (!raw) {
     if (spec.encoding_note) return `<div class="fmt" style="font-family:var(--font);font-size:13.5px">${esc(spec.encoding_note)}</div>`;
@@ -387,7 +393,7 @@ function encodingTable(spec) {
     let name = '';
     let bits = '';
     if (index === 0) {
-      name = isR ? 'SPECIAL' : spec.name;
+      name = spec.stage === 'P7' ? 'opcode' : isR ? 'SPECIAL' : spec.name;
       bits = part;
     } else if (isR && index === parts.length - 1) {
       name = spec.name;
@@ -427,9 +433,11 @@ function renderStatement() {
   const rows = [
     { label: '编码', body: encodingTable(spec), cls: 'enc-row' },
     { label: '格式', body: `<div class="fmt">${esc(spec.format)}</div>` },
-    { label: '描述', body: `<div>${esc(spec.description)}</div>` },
+    { label: '描述', body: spec.stage === 'P7'
+      ? spec.description.split(/\n\n+/).map((paragraph) => `<p>${esc(paragraph)}</p>`).join('')
+      : `<div>${esc(spec.description)}</div>` },
     { label: '操作', body: `<pre class="code">${esc(spec.rtl)}</pre>`, cls: 'code-row' },
-    { label: '示例', body: `<div class="fmt">${esc(exampleFor(spec.format))}</div>` },
+    { label: '示例', body: `<div class="fmt">${esc(spec.example || exampleFor(spec.format)).replace(/\n/g, '<br>')}</div>` },
     { label: '其他', body: `<div>${esc(spec.other || '按题目册公共说明执行。')}</div>` },
   ];
   $('#statement').innerHTML = rows.map((row) => `
@@ -443,7 +451,7 @@ function renderEncodingOptions() {
   const spec = currentSpec();
   if (!spec) return;
   const select = $('#encoding');
-  select.innerHTML = [
+  select.innerHTML = spec.stage === 'P7' ? '<option value="practice">本题编码</option>' : [
     '<option value="practice">工作区练习编码</option>',
     `<option value="original"${spec.original ? '' : ' disabled'}>原平台存档编码</option>`,
   ].join('');
@@ -458,7 +466,7 @@ function renderEncodingOptions() {
   } else if (spec.stage === 'P5') {
     $('#encodingNote').textContent = 'P5 题目只提供题目册中的练习编码，没有原平台存档编码。';
   } else if (spec.stage === 'P7') {
-    $('#encodingNote').textContent = 'P7 使用题目册练习编码；提交 Verilog 工程，顶层为 mips，端口按 P7 接口规范。';
+    $('#encodingNote').textContent = '各题独立实现，编码以本题为准；未修改的功能、异常和中断规则沿用 P7 基础规范。提交顶层为 mips 的 Verilog 工程。';
   } else {
     $('#encodingNote').textContent = spec.original
       ? '本题提供原平台存档编码。请按 Controller 实际使用的 funct 选择，两种编码不会自动混用。'
