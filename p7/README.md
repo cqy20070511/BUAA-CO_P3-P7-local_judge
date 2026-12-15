@@ -50,6 +50,6 @@ python -m unittest p7.test_p7
 python server.py
 ```
 
-也可直接运行 `python p7/judge.py BASE path/to/mips.zip`。评测器在临时目录中将 GBK 或 GB18030 源码转为 UTF-8，保留原文件。日志在 `p7/runs/`。manifest.sha256 是历史独立数据包的记录，不用于校验当前版本。
+也可直接运行 `python p7/judge.py BASE path/to/mips.zip`。与 P4 至 P6 一样，评测器支持 UTF-8（含 BOM）、GBK、GB18030 和带 BOM 的 UTF-16、UTF-32 中文注释。只处理编译副本，原文件和行号不变。日志在 `p7/runs/`。manifest.sha256 是历史独立数据包的记录，不用于校验当前版本。
 
 采集示例按 Verilog 2005 编译，以兼容提交中使用 type 作为标识符的写法。该文件只采集端口；判定实现应严格遵守接口规范和 expected.json，不依赖 CPU 内部命名。

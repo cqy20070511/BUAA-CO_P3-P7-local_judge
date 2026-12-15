@@ -10,6 +10,8 @@ import tempfile
 import time
 import zipfile
 
+from rtl_source import prepare_rtl_units
+
 ROOT=Path(__file__).resolve().parent
 LINE=re.compile(r'^(?:\d+\s*)?@([0-9a-fxz]+):\s*([*$])\s*([0-9a-fxz]+)\s*<=\s*([0-9a-fxz]+)$',re.I)
 NAMES={'AC':'ACCEPTED','WA':'WRONG ANSWER','TLE':'TIME LIMIT EXCEEDED','CE':'COMPILE ERROR','RE':'RUNTIME ERROR'}
@@ -81,28 +83,15 @@ def extract_zip(source,dest):
 def prepare_sources(source,dest):
     source=Path(source).resolve()
     if source.is_file() and source.suffix.lower()=='.zip':extract_zip(source,dest)
-    elif source.is_file() and source.suffix.lower()=='.v':shutil.copy2(source,dest/source.name)
+    elif source.is_file() and source.suffix.lower()=='.v':shutil.copyfile(source,dest/source.name)
     elif source.is_dir():
         paths=[p for p in source.rglob('*') if p.is_file() and p.suffix.lower() in ('.v','.vh')]
         if len(paths)>500:raise ValueError('源码文件过多，请只提交当前题的 RTL 工程')
         for p in paths:
             if any(part.startswith('.') for part in p.relative_to(source).parts):continue
-            target=dest/p.relative_to(source);target.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(p,target)
+            target=dest/p.relative_to(source);target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p,target)
     else:raise ValueError('请选择源码目录、Verilog 文件或 ZIP')
-    units=[]
-    for p in dest.rglob('*.v'):
-        # 忽略工程自带的 TB，不改变用户源码。
-        if re.search(r'(^tb[_.]|_tb(?:_|\.)|^testbench|^mips_txt)',p.name,re.I):continue
-        text=p.read_text(encoding='utf-8',errors='replace')
-        # 禁止提交自带日志/提前停止/外部文件读取；本包是本地可信代码的功能工具，不是公网沙箱。
-        stripped=re.sub(r'//[^\n]*|/\*.*?\*/','',text,flags=re.S)
-        bad=re.search(r'\$(display|write|monitor|strobe|finish|stop|fatal|readmemh|readmemb|fopen|system)\b',stripped)
-        if bad:raise ValueError(f'{p.name} 含不允许的仿真任务 ${bad.group(1)}；请移除内部存储器和打印，仅提交 P6 RTL')
-        units.append(p)
-    if not units:raise ValueError('没有找到 RTL .v 文件')
-    if sum(bool(re.search(r'\bmodule\s+mips\b',p.read_text(errors='replace'))) for p in units)!=1:
-        raise ValueError('必须且只能有一个顶层 module mips；不要把多个题的工程一起提交')
-    return units
+    return prepare_rtl_units(dest, "P6")
 
 
 def run_process(args,cwd,timeout):

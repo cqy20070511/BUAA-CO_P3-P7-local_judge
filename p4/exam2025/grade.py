@@ -12,6 +12,10 @@ import sys
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parent
+if str(ROOT.parents[1]) not in sys.path:  # Also support running this script directly.
+    sys.path.insert(0, str(ROOT.parents[1]))
+from rtl_source import normalize_rtl_copy
+
 EVENT = re.compile(r'@\s*([0-9a-fA-FxXzZ]+)\s*:\s*([$*])\s*([0-9a-fA-FxXzZ]+)\s*<=\s*([0-9a-fA-FxXzZ]+)')
 
 
@@ -168,6 +172,17 @@ def compile_cpu(args, cwd, env):
     return code,text
 
 
+def load_cases():
+    standalone = ROOT/'cases.json'
+    if standalone.is_file():
+        return json.loads(standalone.read_text(encoding='utf-8'))
+    # The combined judge keeps the exam cases in p4/cases.json.
+    catalog = json.loads((ROOT.parent/'cases.json').read_text(encoding='utf-8'))
+    return [dict(case=f"{group}/{case['id']}", group=group, cycles=case['cycles'])
+            for group, spec in catalog.items() if spec['path'].startswith('exam2025/tests/')
+            for case in spec['cases']]
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description='2025 P4 SPE/BRC, CABC, LHBOC local grader')
     parser.add_argument('--cpu',type=Path,default=Path(r'C:\Users\Public\Documents\ISE_projects\CPU_practice'))
@@ -177,7 +192,7 @@ def main(argv=None):
     parser.add_argument('--iverilog',type=Path)
     parser.add_argument('--state-probe',choices=['auto','off'],default='auto')
     args = parser.parse_args(argv)
-    manifest = json.loads((ROOT/'cases.json').read_text(encoding='ascii'))
+    manifest = load_cases()
     if args.actual:
         if not args.case or args.case not in {row['case'] for row in manifest}:
             parser.error('--actual requires an existing --case')
@@ -189,7 +204,6 @@ def main(argv=None):
     if not selected:
         parser.error('No selected cases')
     source_files = collect_sources(args.cpu)
-    probes = detect_probes(source_files) if args.state_probe=='auto' else {}
     executable = args.iverilog or (Path(shutil.which('iverilog')) if shutil.which('iverilog') else
         ROOT.parent/'output/CPU_Verilog_review_20261104/iverilog_portable/iverilog/bin/iverilog.exe')
     if not executable.is_file():
@@ -209,6 +223,9 @@ def main(argv=None):
             if destination.exists() and destination.read_bytes()!=header.read_bytes():
                 raise ValueError('Conflicting Verilog include files')
             shutil.copyfile(header,destination)
+    for path in build.iterdir():
+        normalize_rtl_copy(path)
+    probes = detect_probes([build/name for name in source_names]) if args.state_probe=='auto' else {}
     (build/'tb.v').write_text(testbench(max(row['cycles'] for row in selected)+8,probes),encoding='utf-8')
     env = dict(os.environ)
     env['PATH'] = str(binary)+os.pathsep+env.get('PATH','')

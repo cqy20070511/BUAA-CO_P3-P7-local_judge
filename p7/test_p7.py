@@ -105,11 +105,11 @@ class P7Regression(unittest.TestCase):
             path = Path(tmp) / "cpu.zip"
             with zipfile.ZipFile(path, "w") as archive:
                 archive.writestr("cpu.v", "// 中文注释\nmodule mips; endmodule\n".encode("gbk"))
-                archive.writestr("defs.vh", "// 头文件\n".encode("gbk"))
+                archive.writestr("defs.vh", "// 头文件\n`define WIDTH 32\n".encode("gbk"))
             original = path.read_bytes()
             dest = Path(tmp) / "copy"
             units = judge.prepare_sources(path, dest)
             self.assertEqual(len(units), 1)
-            self.assertIn("中文注释", units[0].read_text(encoding="utf-8"))
-            self.assertIn("头文件", (dest / "defs.vh").read_text(encoding="utf-8"))
+            self.assertEqual(units[0].read_text(encoding="ascii").splitlines()[1], "module mips; endmodule")
+            self.assertEqual((dest / "defs.vh").read_text(encoding="ascii").splitlines()[1], "`define WIDTH 32")
             self.assertEqual(path.read_bytes(), original)

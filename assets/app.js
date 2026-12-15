@@ -1058,10 +1058,18 @@ const VIEW_META = {
 const ANNOUNCEMENTS = [
   {
     date: '2026-12-15',
+    tag: '提交说明',
+    title: 'P4 至 P7 可以直接提交带中文注释的工程',
+    body: `<p>源码和头文件都可以保留中文注释。支持 UTF-8（含 BOM）、GBK、GB18030，以及带 BOM 的 UTF-16 和 UTF-32。</p>
+      <p>修复了长注释和注释中的 <code>module mips</code> 导致的 CE。只处理编译副本，「课下提交」中仍可下载原文件。</p>`,
+    actions: [['#/tutorial', '查看提交说明']],
+  },
+  {
+    date: '2026-12-15',
     tag: 'P7 强测',
     title: 'P7 基本强测增至 230 点，补测 eret 返回时的连续中断',
     body: `<p>B225–B230 检查 <code>eret</code> 当拍已有待决中断、返回后第 1 至 3 拍再次中断、错路 PC 提前触发以及延迟槽返回。B225 是本地额外压力测试。</p>
-      <p>Timer 每次进入处理程序都会核对 Cause、EPC 和 BD。P7 提交支持带 GBK 中文注释的源码。</p>
+      <p>Timer 每次进入处理程序都会核对 Cause、EPC 和 BD。</p>
       <p>更新源码后请运行 <code>python prepare_data.py</code> 并重启评测机。P7 共 854 点，全站共 3165 点。</p>`,
     actions: [['#/problem/P7-BASE', '打开 P7 基本强测']],
   },
@@ -1640,6 +1648,7 @@ function renderTutorial() {
       <ul>
         <li>P3：一个 Logisim 2.7.1 <code>.circ</code>，顶层 <code>main</code>。</li>
         <li>P4 至 P7 可提交工程 ZIP、全部 <code>.v</code> / <code>.vh</code> 或本机目录。</li>
+        <li>可以保留中文注释。支持 UTF-8（含 BOM）、GBK、GB18030 和带 BOM 的 UTF-16、UTF-32。系统只处理编译副本。</li>
         <li>只需要一个 <code>module mips</code> 顶层；工程自带 testbench 会被忽略。</li>
       </ul>
     </section>

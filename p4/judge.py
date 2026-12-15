@@ -6,11 +6,16 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
+if str(ROOT.parent) not in sys.path:  # Also support running this script directly.
+    sys.path.insert(0, str(ROOT.parent))
+from rtl_source import prepare_rtl_units
+
 LINE = re.compile(r"^(?:\d+\s*)?@([0-9a-fxz]+):\s*([*$])\s*([0-9a-fxz]+)\s*<=\s*([0-9a-fxz]+)$", re.I)
 NAMES = {"AC": "ACCEPTED", "WA": "WRONG ANSWER", "TLE": "TIME LIMIT EXCEEDED", "CE": "COMPILE ERROR", "RE": "RUNTIME ERROR"}
 
@@ -104,7 +109,7 @@ def prepare_sources(source, dest):
     if source.is_file() and source.suffix.lower() == ".zip":
         extract_zip(source, dest)
     elif source.is_file() and source.suffix.lower() == ".v":
-        shutil.copy2(source, dest / source.name)
+        shutil.copyfile(source, dest / source.name)
     elif source.is_dir():
         paths = [p for p in source.rglob("*") if p.is_file() and p.suffix.lower() in (".v", ".vh")]
         if len(paths) > 500:
@@ -114,24 +119,10 @@ def prepare_sources(source, dest):
                 continue
             target = dest / path.relative_to(source)
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(path, target)
+            shutil.copyfile(path, target)
     else:
         raise ValueError("请选择源码目录、Verilog 文件或 ZIP")
-    units = []
-    for path in dest.rglob("*.v"):
-        if re.search(r"(^tb[_.]|_tb(?:_|\.)|^testbench|^mips_txt)", path.name, re.I):
-            continue
-        text = path.read_text(encoding="utf-8", errors="replace")
-        stripped = re.sub(r"//[^\n]*|/\*.*?\*/", "", text, flags=re.S)
-        bad = re.search(r"\$(finish|stop|fatal|fopen|system)\b", stripped)
-        if bad:
-            raise ValueError(f"{path.name} 含不允许的仿真任务 ${bad.group(1)}；P4 的日志和 IM 读取可以保留")
-        units.append(path)
-    if not units:
-        raise ValueError("没有找到 RTL .v 文件")
-    if sum(bool(re.search(r"\bmodule\s+mips\b", p.read_text(errors="replace"))) for p in units) != 1:
-        raise ValueError("必须且只能有一个顶层 module mips；不要把多个题的工程一起提交")
-    return units
+    return prepare_rtl_units(dest, "P4")
 
 
 def run_process(args, cwd, timeout):

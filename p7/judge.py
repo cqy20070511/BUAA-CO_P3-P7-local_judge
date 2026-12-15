@@ -5,10 +5,15 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parent
+if str(ROOT.parent) not in sys.path:  # Also support running this script directly.
+    sys.path.insert(0, str(ROOT.parent))
+from rtl_source import prepare_rtl_units
+
 NAMES = {"AC": "ACCEPTED", "WA": "WRONG ANSWER", "TLE": "TIME LIMIT EXCEEDED", "CE": "COMPILE ERROR", "RE": "RUNTIME ERROR"}
 LINE_GRF = re.compile(r"^P7_GRF\s+(\d+)\s+([0-9a-fA-F]+)\s+(\d+)\s+([0-9a-fA-F]+)\s*$")
 LINE_DM = re.compile(r"^P7_DM\s+(\d+)\s+([0-9a-fA-F]+)\s+([0-9a-fA-F]+)\s+([0-9a-fA-F]+)\s+([0-9a-fA-F]+)\s+([0-9a-fA-F]+)\s*$")
@@ -26,22 +31,6 @@ def hexs(value):
     return f"{int(str(value), 16):08x}"
 
 
-def read_rtl_copy(path):
-    """Normalize only the temporary copy consumed by the UTF-8 WASM bridge."""
-    raw = path.read_bytes()
-    try:
-        text = raw.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        try:
-            text = raw.decode("gb18030")
-        except UnicodeDecodeError as exc:
-            raise ValueError(f"{path.name} 无法按 UTF-8 或 GB18030 解码") from exc
-    encoded = text.encode("utf-8")
-    if encoded != raw:
-        path.write_bytes(encoded)
-    return text
-
-
 def prepare_sources(source, dest):
     source = Path(source).resolve()
     if source.is_file() and source.suffix.lower() == ".zip":
@@ -49,7 +38,7 @@ def prepare_sources(source, dest):
         with zipfile.ZipFile(source) as archive:
             archive.extractall(dest)
     elif source.is_file() and source.suffix.lower() in (".v", ".vh"):
-        shutil.copy2(source, dest / source.name)
+        shutil.copyfile(source, dest / source.name)
     elif source.is_dir():
         paths = [p for p in source.rglob("*") if p.is_file() and p.suffix.lower() in (".v", ".vh")]
         if len(paths) > 500:
@@ -59,28 +48,10 @@ def prepare_sources(source, dest):
                 continue
             target = dest / path.relative_to(source)
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(path, target)
+            shutil.copyfile(path, target)
     else:
         raise ValueError("请选择源码目录、Verilog 文件或 ZIP")
-    units = []
-    top_count = 0
-    for header in dest.rglob("*.vh"):
-        read_rtl_copy(header)
-    for path in dest.rglob("*.v"):
-        if re.search(r"(^tb[_.]|_tb(?:_|\.)|^testbench|^mips_txt)", path.name, re.I):
-            continue
-        text = read_rtl_copy(path)
-        stripped = re.sub(r"//[^\n]*|/\*.*?\*/", "", text, flags=re.S)
-        bad = re.search(r"\$(display|write|monitor|strobe|finish|stop|fatal|readmemh|readmemb|fopen|system)\b", stripped)
-        if bad:
-            raise ValueError(f"{path.name} 含不允许的仿真任务 ${bad.group(1)}；P7 请只提交 CPU RTL")
-        top_count += len(re.findall(r"\bmodule\s+mips\b", stripped))
-        units.append(path)
-    if not units:
-        raise ValueError("没有找到 RTL .v 文件")
-    if top_count != 1:
-        raise ValueError("必须且只能有一个顶层 module mips")
-    return units
+    return prepare_rtl_units(dest, "P7")
 
 
 def run_process(args, cwd, timeout):

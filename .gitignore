@@ -3,6 +3,7 @@
 /submissions/
 /p3/results/
 /p4/runs/
+/p4/exam2025/runs/
 /p5/runs/
 
 # 由 prepare_data.py 生成的派生测试点
