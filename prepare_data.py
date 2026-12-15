@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""生成不放进 Git 的 P5 / P6 派生测试数据。
+"""生成不放进 Git 的 P5 / P6 / P7 派生测试数据。
 
-P3 / P4 的测试点随仓库提供；P5（960 点）、P6（1008 点）和 P7（848 点）的 code.txt /
-expected.log 体积较大，由本脚本从固定输入生成。生成后即可启动网页。
+P3 / P4 的测试点随仓库提供。其余阶段的机器码和预期结果由本脚本从固定输入生成。
 """
 import argparse
 import json
@@ -15,7 +14,7 @@ ROOT = Path(__file__).resolve().parent
 
 
 def count_cases(stage):
-    base = ROOT if stage == "P6" else ROOT / "p5"
+    base = ROOT if stage == "P6" else ROOT / stage.lower()
     data = json.loads((base / "cases.json").read_text(encoding="utf-8"))
     return sum(len(spec["cases"]) for spec in data.values())
 
@@ -51,7 +50,7 @@ def verify(stage, expected):
 def ensure_p7(force=False):
     p7 = ROOT / "p7"
     tests = p7 / "tests"
-    expected = 848
+    expected = count_cases("P7")
     complete = tests.is_dir() and all(
         (p7 / spec["path"] / case["id"] / name).is_file()
         for spec in json.loads((p7 / "cases.json").read_text(encoding="utf-8")).values()
@@ -76,8 +75,9 @@ def ensure_p7(force=False):
 def verify_p7():
     tests = ROOT / "p7" / "tests"
     count = sum(1 for _ in tests.rglob("code.txt")) if tests.is_dir() else 0
-    print(f"P7: {count} 个测试点目录（预期 848）")
-    if count != 848:
+    expected = count_cases("P7")
+    print(f"P7: {count} 个测试点目录（预期 {expected}）")
+    if count != expected:
         raise SystemExit("P7: 测试点数量不符")
 
 

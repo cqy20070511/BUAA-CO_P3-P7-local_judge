@@ -1,5 +1,6 @@
 """Instruction-level oracle; no submitted RTL, assembler rows or DUT values used."""
 MASK=0xffffffff
+def popcount(v):return bin(v).count('1')  # also works on Python 3.9
 def signed(v,bits=32):
     v&=(1<<bits)-1;return v-(1<<bits) if v>>(bits-1) else v
 def hx(v):return f'{v&MASK:08x}'
@@ -129,10 +130,10 @@ def reference(words,case,mutation=None):
                 if (addr==watched if mutation=='watch_start_only' else addr<=watched<addr+n):code=23
             if q=='Q09' and not code:
                 lower,upper=c[18]&65535,c[19]&65535
-                only_read=((c[18]>>16).bit_count()+(c[19]>>16).bit_count())&1
+                only_read=(popcount(c[18]>>16)+popcount(c[19]>>16))&1
                 overlap=lower<=addr<upper if mutation=='limit_start_only' else lower<upper and addr<upper and addr+n>lower
                 if overlap and ((st and only_read) or (load and not only_read)):code=5 if st else 4
-            if q=='Q10' and st and n==4 and not code and ((c[20]>>16).bit_count()>=(c[20]&65535).bit_count() if mutation=='monitor_ge' else (c[20]>>16).bit_count()>(c[20]&65535).bit_count()):
+            if q=='Q10' and st and n==4 and not code and (popcount(c[20]>>16)>=popcount(c[20]&65535) if mutation=='monitor_ge' else popcount(c[20]>>16)>popcount(c[20]&65535)):
                 if addr<c[19] or addr+3>=c[18]:code=5
             if not code:
                 if load:

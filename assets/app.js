@@ -1057,12 +1057,21 @@ const VIEW_META = {
 
 const ANNOUNCEMENTS = [
   {
+    date: '2026-12-15',
+    tag: 'P7 强测',
+    title: 'P7 基本强测增至 230 点，补测 eret 返回时的连续中断',
+    body: `<p>B225–B230 检查 <code>eret</code> 当拍已有待决中断、返回后第 1 至 3 拍再次中断、错路 PC 提前触发以及延迟槽返回。B225 是本地额外压力测试。</p>
+      <p>Timer 每次进入处理程序都会核对 Cause、EPC 和 BD。P7 提交支持带 GBK 中文注释的源码。</p>
+      <p>更新源码后请运行 <code>python prepare_data.py</code> 并重启评测机。P7 共 854 点，全站共 3165 点。</p>`,
+    actions: [['#/problem/P7-BASE', '打开 P7 基本强测']],
+  },
+  {
     date: '2026-12-01',
     tag: 'P7 模拟题',
     title: 'P7 创新模拟题 15 题、360 点上线',
     body: `<p>新增 <b>P7 创新模拟题</b> M01—M15，每题 24 点，共 <b>360 点</b>。题目来自独立题目册，沿用 P7 顶层端口，不等同于往年 Q01—Q11。</p>
       <p>覆盖无符号进位状态联写、原子读清零、寄存器栈、一次性令牌、整字校验、条件封存、预算扣减、间接调用提交、有效标记、双缓冲、异常确认、字节合并、地址保留、CRC 和游标写入。</p>
-      <p>P7 现有 <b>27 个题组 / 848 个测试点</b>；全站 <b>153 个题组 / 3159 个测试点</b>。</p>`,
+      <p>本次新增后，P7 共有 27 个题组和 848 个测试点。</p>`,
     actions: [['#/exam/P7', '打开 P7'], ['#/problem/P7-M01', '看 M01']],
   },
   {
@@ -1070,7 +1079,7 @@ const ANNOUNCEMENTS = [
     tag: 'P7 更新',
     title: 'P7 评测上线：12 个题组、488 个测试点',
     body: `<p>P7 五级流水线 CPU 的强测与 11 道课上题已接入：基础强测 <b>224 点</b>（原有指令、冒险、CP0、异常、外部中断、双 Timer、运行中复位），课上题 Q01—Q11 各 24 点，共 <b>264 点</b>。</p>
-      <p>全站变为 <b>153 个题组 / 3159 个测试点</b>。P7 需要外置 IM/DM 端口、CP0、Timer 与 interrupt；题目册和接口规范在 <code>p7/</code>。</p>
+      <p>P7 需要外置 IM/DM 端口、CP0、Timer 与 interrupt。题目册和接口规范在 <code>p7/</code>。</p>
       <ul>
         <li>Q01 syscall、Q02 teq、Q03 tltiu、Q04 kernel space、Q05 privileged instruction；</li>
         <li>Q06 EBase、Q07 withdraw、Q08 Watch、Q09 Memory Limitation、Q10 monitor、Q11 Integer Overflow。</li>
@@ -1623,14 +1632,14 @@ function renderTutorial() {
       <h2>启动</h2>
       <p>解压完整包后双击 <code>启动评测机.cmd</code>，或在本目录执行 <code>python server.py</code>，浏览器打开 <code>http://127.0.0.1:8766</code>。</p>
       <ul>
-        <li>P3 需要 Java 8 或更新版本；P4 / P5 / P6 需要 Node.js 20+。</li>
+        <li>P3 需要 Java 8 或更新版本。P4 至 P7 需要 Node.js 20+。</li>
         <li>如果提示端口被占用，先关闭旧的评测机窗口。</li>
-        <li>源码仓库克隆后先运行一次 <code>python prepare_data.py</code> 生成 P5 / P6 测试点。</li>
+        <li>克隆仓库或更新测试点后，先运行 <code>python prepare_data.py</code> 生成 P5 / P6 / P7 测试数据。</li>
       </ul>
       <h3>提交什么</h3>
       <ul>
         <li>P3：一个 Logisim 2.7.1 <code>.circ</code>，顶层 <code>main</code>。</li>
-        <li>P4 / P5 / P6：工程 ZIP，或全部 <code>.v</code> / <code>.vh</code>；也可以填本机目录。</li>
+        <li>P4 至 P7 可提交工程 ZIP、全部 <code>.v</code> / <code>.vh</code> 或本机目录。</li>
         <li>只需要一个 <code>module mips</code> 顶层；工程自带 testbench 会被忽略。</li>
       </ul>
     </section>
@@ -1713,7 +1722,7 @@ function openHistory() {
 
 const HELP_HTML = `
   <h3>这是什么</h3>
-  <p>本页面是 P3 / P4 / P5 / P6 / P7 练习包的本机评测页：P3 的 26 个题组（283 点）、P4 的 18 个题组（60 点）、P5 的 40 道题（960 点）、P6 的 42 道题（1008 点）、P7 的 27 个题组（848 点），共 153 个题组、3159 个测试点。页面只监听 <code>127.0.0.1</code>。</p>
+  <p>本机评测共 153 个题组、3165 个测试点。P3 有 26 个题组（283 点），P4 有 18 个题组（60 点），P5 有 40 道题（960 点），P6 有 42 道题（1008 点），P7 有 27 个题组（854 点）。页面默认只监听 <code>127.0.0.1</code>。</p>
   <h3>使用步骤</h3>
   <p>1. 在题库中选择题目，确认编码模式；<br>
      2. P3 提交一个 Logisim <code>.circ</code> 文件；P4 / P5 / P6 提交 ZIP 或全部 <code>.v</code> / <code>.vh</code> 文件；<br>

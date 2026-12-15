@@ -10,7 +10,7 @@
     "kind": "base",
     "description": "实现带 CP0、异常、中断和双 Timer 的五级流水线 CPU。检查原有指令的功能、数据依赖、控制转移、异常处理、外设访问以及运行中复位。",
     "rtl": "PC 复位值：0x3000\n异常与中断入口：0x4180",
-    "other": "共 224 点。顶层为 mips，使用外置 IM、DM 和 interrupt 接口。原有指令、CP0、Timer、延迟槽与异常规则均按 P7 基础规范执行。",
+    "other": "共 230 点。顶层为 mips，使用外置 IM、DM 和 interrupt 接口。B225–B230 额外检查 eret 返回附近的连续中断、EPC 与 BD。",
     "source": "P7 基本强测",
     "stage": "P7",
     "group": "base",
@@ -6704,6 +6704,197 @@
           "handler": "00004180",
           "sync": "000041a8",
           "return": "000041ac"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "B225",
+        "label": "B225",
+        "title": "eret 清 EXL 时已有待决中断",
+        "cycles": 12000,
+        "finish_pc": "00003044",
+        "interrupts": [
+          {
+            "target_pc": "00003020",
+            "trigger": "first_negedge_macroscopic_pc_match",
+            "hold_until": "accepted_m_int_write_7f20_7f23"
+          },
+          {
+            "target_pc": "00004188",
+            "trigger": "first_negedge_macroscopic_pc_match",
+            "hold_until": "accepted_m_int_write_7f20_7f23"
+          }
+        ],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume": "00003020",
+          "finish": "00003044",
+          "halt": "00003048",
+          "handler": "00004180",
+          "read_epc": "00004184",
+          "return": "00004188"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "B226",
+        "label": "B226",
+        "title": "eret 后第 1 拍中断与 EPC",
+        "cycles": 12000,
+        "finish_pc": "00003048",
+        "interrupts": [
+          {
+            "target_pc": "00003020",
+            "trigger": "first_negedge_macroscopic_pc_match",
+            "hold_until": "accepted_m_int_write_7f20_7f23"
+          },
+          {
+            "target_pc": "00004188",
+            "trigger": "first_negedge_macroscopic_pc_match",
+            "hold_until": "accepted_m_int_write_7f20_7f23",
+            "delay_cycles": 1
+          }
+        ],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume": "00003020",
+          "finish": "00003048",
+          "halt": "0000304c",
+          "handler": "00004180",
+          "read_epc": "00004184",
+          "return": "00004188"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "B227",
+        "label": "B227",
+        "title": "eret 后第 2 拍中断与精确提交",
+        "cycles": 12000,
+        "finish_pc": "00003048",
+        "interrupts": [
+          {
+            "target_pc": "00003020",
+            "trigger": "first_negedge_macroscopic_pc_match",
+            "hold_until": "accepted_m_int_write_7f20_7f23"
+          },
+          {
+            "target_pc": "00004188",
+            "trigger": "first_negedge_macroscopic_pc_match",
+            "hold_until": "accepted_m_int_write_7f20_7f23",
+            "delay_cycles": 2
+          }
+        ],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume": "00003020",
+          "finish": "00003048",
+          "halt": "0000304c",
+          "handler": "00004180",
+          "read_epc": "00004184",
+          "return": "00004188"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "B228",
+        "label": "B228",
+        "title": "eret 后第 3 拍中断与精确提交",
+        "cycles": 12000,
+        "finish_pc": "0000304c",
+        "interrupts": [
+          {
+            "target_pc": "00003020",
+            "trigger": "first_negedge_macroscopic_pc_match",
+            "hold_until": "accepted_m_int_write_7f20_7f23"
+          },
+          {
+            "target_pc": "00004188",
+            "trigger": "first_negedge_macroscopic_pc_match",
+            "hold_until": "accepted_m_int_write_7f20_7f23",
+            "delay_cycles": 3
+          }
+        ],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume": "00003020",
+          "finish": "0000304c",
+          "halt": "00003050",
+          "handler": "00004180",
+          "read_epc": "00004184",
+          "return": "00004188"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "B229",
+        "label": "B229",
+        "title": "eret 后错路 PC 与主程序跳转目标重合",
+        "cycles": 12000,
+        "finish_pc": "0000418c",
+        "interrupts": [
+          {
+            "target_pc": "00003020",
+            "trigger": "first_negedge_macroscopic_pc_match",
+            "hold_until": "accepted_m_int_write_7f20_7f23"
+          },
+          {
+            "target_pc": "0000418c",
+            "trigger": "first_negedge_macroscopic_pc_match",
+            "hold_until": "accepted_m_int_write_7f20_7f23"
+          }
+        ],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume": "00003020",
+          "handler": "00004180",
+          "read_epc": "00004184",
+          "return": "00004188",
+          "finish": "0000418c",
+          "halt": "00004190"
+        },
+        "oracle_mode": "exact"
+      },
+      {
+        "id": "B230",
+        "label": "B230",
+        "title": "延迟槽受中断后返回分支并再次中断",
+        "cycles": 12000,
+        "finish_pc": "0000304c",
+        "interrupts": [
+          {
+            "target_pc": "00003024",
+            "trigger": "first_negedge_macroscopic_pc_match",
+            "hold_until": "accepted_m_int_write_7f20_7f23"
+          },
+          {
+            "target_pc": "0000418c",
+            "trigger": "first_negedge_macroscopic_pc_match",
+            "hold_until": "accepted_m_int_write_7f20_7f23",
+            "delay_cycles": 1
+          }
+        ],
+        "mid_reset": null,
+        "timer": null,
+        "timer_read_checks": null,
+        "labels": {
+          "resume": "00003020",
+          "after_slot": "0000302c",
+          "finish": "0000304c",
+          "halt": "00003050",
+          "handler": "00004180",
+          "read_epc": "00004184",
+          "return": "0000418c"
         },
         "oracle_mode": "exact"
       }

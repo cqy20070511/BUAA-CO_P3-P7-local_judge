@@ -12,6 +12,7 @@ mips dut(.clk(clk),.reset(reset),.interrupt(interrupt),.macroscopic_pc(macroscop
  .m_data_wdata(m_data_wdata),.m_data_byteen(m_data_byteen),.m_int_addr(m_int_addr),.m_int_byteen(m_int_byteen),
  .m_inst_addr(m_inst_addr),.w_grf_we(w_grf_we),.w_grf_addr(w_grf_addr),.w_grf_wdata(w_grf_wdata),.w_inst_addr(w_inst_addr));
 integer i,lane,cycles=0,budget=12000,drain=0,irq_count=0,dummy;
+integer irq_delay[0:7],irq_due[0:7],temp_delay;
 integer mid_reset=0,reset_hold=0,reset_irq=0;reg mid_fired=0;reg [31:0] reset_pc;
 reg [31:0] finish_pc,targets[0:7],merged,temp_target;reg [7:0] fired=0;
 reg done=0,ack_seen=0;
@@ -29,6 +30,15 @@ initial begin
  dummy=$value$plusargs("irq5=%h",temp_target);targets[5]=temp_target;
  dummy=$value$plusargs("irq6=%h",temp_target);targets[6]=temp_target;
  dummy=$value$plusargs("irq7=%h",temp_target);targets[7]=temp_target;
+ for(i=0;i<8;i=i+1)begin irq_delay[i]=0;irq_due[i]=-1;end
+ if($value$plusargs("irq_delay0=%d",temp_delay))irq_delay[0]=temp_delay;
+ if($value$plusargs("irq_delay1=%d",temp_delay))irq_delay[1]=temp_delay;
+ if($value$plusargs("irq_delay2=%d",temp_delay))irq_delay[2]=temp_delay;
+ if($value$plusargs("irq_delay3=%d",temp_delay))irq_delay[3]=temp_delay;
+ if($value$plusargs("irq_delay4=%d",temp_delay))irq_delay[4]=temp_delay;
+ if($value$plusargs("irq_delay5=%d",temp_delay))irq_delay[5]=temp_delay;
+ if($value$plusargs("irq_delay6=%d",temp_delay))irq_delay[6]=temp_delay;
+ if($value$plusargs("irq_delay7=%d",temp_delay))irq_delay[7]=temp_delay;
  $readmemh("code.txt",inst);
  for(i=0;i<3072;i=i+1)data[i]=0;
  repeat(3)@(negedge clk);reset=0;
@@ -64,6 +74,7 @@ always @(negedge clk)begin
   reset_hold=reset_hold-1;
   if(reset_hold==0)begin
    reset=0;interrupt=0;cycles=0;fired=0;done=0;ack_seen=0;
+   for(i=0;i<8;i=i+1)irq_due[i]=-1;
    $display("P7_RESET_END");
   end
  end else if(!reset)begin
@@ -73,8 +84,15 @@ always @(negedge clk)begin
   end
   if(ack_seen)begin interrupt=0;ack_seen=0;end
   for(i=0;i<irq_count;i=i+1)begin
-   if(!fired[i] && (macroscopic_pc&32'hfffffffc)==targets[i])begin
+   // Latch the first match. A delayed IRQ must not depend on the PC
+   // subsequently reported by a flushed or stalled stage.
+   if(irq_due[i]<0 && (macroscopic_pc&32'hfffffffc)==targets[i])begin
+    irq_due[i]=cycles+irq_delay[i];
+    if(irq_delay[i]>0)$display("P7_MATCH %0d %h %0d",cycles,targets[i],irq_delay[i]);
+   end
+   if(!fired[i] && cycles==irq_due[i])begin
     fired[i]=1;interrupt=1;$display("P7_ARM %0d %h",cycles,targets[i]);
+    if(irq_delay[i]>0)$display("P7_IRQ_PC %0d %h",cycles,macroscopic_pc);
    end
   end
   if(done)begin

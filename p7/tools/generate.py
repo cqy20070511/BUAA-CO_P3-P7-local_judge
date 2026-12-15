@@ -1,9 +1,8 @@
 from pathlib import Path
 import json,hashlib,random,sys
 from isa import Program,MASK
-from reference import reference,hx
+from reference import reference,hx,popcount
 ROOT=Path(__file__).resolve().parents[1]
-sys.stdout.reconfigure(encoding='utf-8')
 NAMES={'Q01':'syscall','Q02':'teq','Q03':'tltiu','Q04':'kernel_space','Q05':'privileged_instruction','Q06':'EBase','Q07':'withdraw','Q08':'Watch','Q09':'Memory_Limitation','Q10':'monitor','Q11':'Integer_Overflow'}
 
 def warmup(p,seed,memory=True,count=32):
@@ -32,7 +31,11 @@ def bad_pc(p,target):
     at=p.focus('jr',1);p.emit('ori',4,0,0x1256)
     p.emit('ori',17,0,0xdead);p.label(cont);return at
 
-def irq(case,pc):case['interrupts'].append({'target_pc':hx(pc),'trigger':'first_negedge_macroscopic_pc_match','hold_until':'accepted_m_int_write_7f20_7f23'})
+def irq(case,pc,delay=0):
+    rule={'target_pc':hx(pc),'trigger':'first_negedge_macroscopic_pc_match','hold_until':'accepted_m_int_write_7f20_7f23'}
+    if delay:
+        rule['delay_cycles']=delay
+    case['interrupts'].append(rule)
 
 def tail(p,q):
     if q=='Q08':p.cp(19,0)
@@ -220,6 +223,91 @@ def pending_case(n):
     p.nop(16);p.emit('mfc0',6,13);p.cp(12,0);tail(p,'BASE');p.finish();p.handler('BASE')
     return p,c
 
+def eret_irq_case(n):
+    """Reassert IRQ at eret, on a later clock, or at a reused handler address."""
+    titles = {
+        225: 'eret 清 EXL 时已有待决中断',
+        226: 'eret 后第 1 拍中断与 EPC',
+        227: 'eret 后第 2 拍中断与精确提交',
+        228: 'eret 后第 3 拍中断与精确提交',
+        229: 'eret 后错路 PC 与主程序跳转目标重合',
+        230: '延迟槽受中断后返回分支并再次中断',
+    }
+    p = Program()
+    c = dict(id=f'B{n:03}', problem='BASE', chapter='00_P7基本CPU强测', title=titles[n],
+             tags=['eret', '外部中断', 'EPC', 'BD' if n == 230 else '精确提交'],
+             interrupts=[], expected_codes=[0, 0])
+    p.emit('ori', 1, 0, 0x1001)
+    p.emit('mtc0', 1, 12)
+    p.nop(6)
+    p.label('resume')  # 0x3020
+    if n == 230:
+        p.emit('beq', 0, 0, 'after_slot')
+        irq(c, p.focus('ori', 7, 0, 0x1234))
+        p.emit('ori', 29, 0, 0xdead)
+        p.label('after_slot')
+    else:
+        irq(c, p.focus('ori', 7, 0, 0x1234))
+        # Each resumed instruction has a distinct visible effect. For a short
+        # pipeline, the prefix committed before IRQ must agree with saved EPC.
+        if n in (227, 228):
+            p.emit('addi', 8, 7, 1)
+        if n == 228:
+            p.emit('addi', 9, 8, 1)
+    if n == 229:
+        p.nop(6)  # keep the jump out of the first interrupt's flush
+        p.jump('finish')
+    else:
+        if n == 226:
+            p.emit('sw', 7, 0x100, 0)
+        p.finish()
+
+    p.org(0x4180)
+    p.label('handler')
+    if n == 230:
+        p.emit('mfc0', 26, 13)
+        p.label('read_epc')
+        p.emit('mfc0', 27, 14)
+        p.emit('sb', 0, 0x7f20, 0)
+    else:
+        p.emit('sb', 0, 0x7f20, 0)
+        p.label('read_epc')
+        p.emit('mfc0', 26, 14)
+    p.label('return')
+    p.focus('eret')
+    if n == 229:
+        # Both correct and faulty CPUs reach the second trigger. An early
+        # trigger skips the write at resume, even if both EPC reads look right.
+        p.label('finish')
+        irq(c, p.pc)
+        p.emit('ori', 30, 0, 0xcafe)
+        p.label('halt')
+        p.jump('halt')
+    else:
+        delay = n - 225 if n <= 228 else 1
+        irq(c, p.labels['return'], delay)
+        # Rejoin the program even after a stale EPC, so the log exposes the
+        # offending mfc0 instead of hiding the diagnosis behind a timeout.
+        p.nop(3)
+        p.jump('resume')
+    return p, c
+
+
+def eret_grf_alternatives(words, case, primary):
+    """After N clocks, zero through N-1 normal instructions may have retired."""
+    first, second = case['interrupts']
+    for retired in range(1, second['delay_cycles']):
+        # The normal reference takes IRQ immediately on return. Replay a later
+        # precise boundary without using the DUT's own PC to set the oracle.
+        victim = int(case['labels']['resume'], 16) + 4 * retired
+        later = {**case, 'interrupts': [first, {**first, 'target_pc': hx(victim)}]}
+        alternative = reference(words, later)
+        assert [e['code'] for e in alternative['exceptions']] == [0, 0]
+        assert alternative['exceptions'][1]['epc'] == hx(victim)
+        assert all(alternative[k] == primary[k] for k in ('dm', 'int'))
+        yield alternative['grf']
+
+
 def topic(q,n):
     p=Program();p.topic=q;k=n-1;seed=int(q[1:])*10000+n
     c={'id':f'{q}-{n:02}','problem':q,'chapter':'01_课上考试P7','title':'','seed':seed,'tags':[NAMES[q]],'interrupts':[],'expected_codes':None}
@@ -289,7 +377,9 @@ def topic(q,n):
         c['title']=f'异常入口 {entry:04x} '+('连续改写' if k%4==1 else 'mfc0读回')
         c['extra_handler']=entry
     elif q=='Q07':
-        titles=['无sw且空区间','无sw但区间有效','单次恢复旧整字','低地址零','DM末字','两次同地址sw','不同地址最近sw','sb不覆盖sw记录','sh不覆盖sw记录','连续撤销两次','修改下界排除','上界相等排除','左边界包含','右边界不包含','mfc0读取记录','mtc0修改界限紧邻','load供给sw','sw地址数据同源','中断撤销sw的记录','延迟槽撤销','不成立槽撤销','越界sw不建立记录','sw后读回再撤销','两次sw两次撤销']
+        titles=['无sw且空区间','无sw但区间有效','单次恢复旧整字','低地址零','DM末字','两次同地址sw','不同地址最近sw',
+                'sb不覆盖sw记录','sh不覆盖sw记录','连续撤销两次','修改下界排除','上界相等排除','左边界包含','右边界不包含','mfc0读取记录',
+                'mtc0修改界限紧邻','load供给sw','sw地址数据同源','中断撤销sw的记录','延迟槽撤销','不成立槽撤销','越界sw不建立记录','sw后读回再撤销','两次sw两次撤销']
         addr=0 if k==3 else 0x2ffc if k==4 else 0x100
         p.cp(18,0 if k==0 else 0x3000);p.cp(19,0)
         if k>=2:
@@ -359,7 +449,7 @@ def topic(q,n):
         else:
             op='sb' if k==10 else 'sh' if k==11 else 'sw';addr=0x104 if k in (3,4) else 0x100
             at=fault(p,op,(2,addr,0),k%3)
-            enabled=(en>>16).bit_count()>(en&65535).bit_count();bad=op=='sw' and enabled and not (low<=addr and addr+3<hi)
+            enabled=popcount(en>>16)>popcount(en&65535);bad=op=='sw' and enabled and not (low<=addr and addr+3<hi)
             c['title']=f'{op} {addr:04x} 区间[{low:04x},{hi:04x}) enable={en:08x}';c['expected_codes']=[5] if bad else []
         p.emit('mtc0',2,18);p.emit('mfc0',8,18)
     elif q=='Q11':
@@ -393,9 +483,14 @@ def save(p,c):
         wait=p.labels.get('timer_allow_irq',p.labels['timer_wait']);done=p.labels['timer_done'];count=c['timer']['interrupt_count']
         expected={'mode':'timer_contract','final_registers':{'5':'00000000','6':'00000000','20':hx(count),'29':'00000000','30':'0000cafe'},'final_memory':{'00002e00':hx(count)},'handler_entries':count,'cause_register':26,'epc_register':27,'cause_exccode':0,'allowed_epc_min':hx(wait),'allowed_epc_max':hx(done-4),'eret_poison_pc':hx(max(p.rows)),'external_ack_count':0,'note':'Timer周期、循环次数和动态EPC按协议约束检查，不捏造固定逐条日志。'}
         expected['read_checks']=c['timer_read_checks']
+        expected['branch_pcs']=[hx(pc) for pc in range(wait,done,4)
+                                if p.rows[pc][0] in ('beq','bne','jal','jr')]
+        expected['timer_ip_mask']=(0x400,0x800,0xc00)[c['timer']['which']]
         expected['min_handler_gap_cycles']=max(1,c['timer']['preset']-16) if c['timer']['interrupt_count']>1 and c['timer']['which']<2 else 0
     else:
         expected=reference(words,c)
+        if any(rule.get('delay_cycles',0)>1 for rule in c['interrupts']):
+            expected['grf_alternatives']=list(eret_grf_alternatives(words,c,expected))
         actual=[e['code'] for e in expected['exceptions']]
         if c['expected_codes'] is not None and actual!=c['expected_codes']:raise AssertionError((c['id'],c['title'],'intended',c['expected_codes'],'oracle',actual))
         (directory/'expected_grf.log').write_text(''.join(f'@{e["pc"]}: ${e["reg"]} <= '+(' or '.join(e['allowed_values']) if 'allowed_values' in e else e['value'])+'\n' for e in expected['grf']),encoding='ascii')
@@ -404,6 +499,7 @@ def save(p,c):
     return {k:c[k] for k in ('id','problem','chapter','title','tags','finish_pc')}|{'directory':str(directory.relative_to(ROOT)).replace('\\','/'),'oracle_mode':expected['mode'],'instructions':expected.get('instructions'),'exceptions':len(expected.get('exceptions',[])),'sha256_code':hashlib.sha256((directory/'code.txt').read_bytes()).hexdigest()}
 
 def main():
+    sys.stdout.reconfigure(encoding='utf-8')
     out=[]
     for n in range(1,201):
         p,c=base_case(n);out.append(save(p,c))
@@ -411,10 +507,13 @@ def main():
         p,c=reset_case(n);out.append(save(p,c))
     for n in range(217,225):
         p,c=pending_case(n);out.append(save(p,c))
+    for n in range(225,231):
+        p,c=eret_irq_case(n);out.append(save(p,c))
+    base_count=len(out)
     for q in NAMES:
         for n in range(1,25):
             p,c=topic(q,n);out.append(save(p,c))
     write_json(ROOT/'raw_cases.json',out)
-    write_json(ROOT/'problems.json',{'BASE':{'name':'P7基本CPU强测','count':224},**{q:{'name':name,'count':24} for q,name in NAMES.items()}})
-    print(f'Generated {len(out)} cases: 224 BASE + 11*24; exact={sum(x["oracle_mode"]=="exact" for x in out)} timer_contract={sum(x["oracle_mode"]=="timer_contract" for x in out)}',flush=True)
+    write_json(ROOT/'problems.json',{'BASE':{'name':'P7基本CPU强测','count':base_count},**{q:{'name':name,'count':24} for q,name in NAMES.items()}})
+    print(f'Generated {len(out)} cases: {base_count} BASE + 11*24; exact={sum(x["oracle_mode"]=="exact" for x in out)} timer_contract={sum(x["oracle_mode"]=="timer_contract" for x in out)}',flush=True)
 if __name__=='__main__':main()

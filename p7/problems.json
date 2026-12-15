@@ -1,7 +1,7 @@
 {
   "BASE": {
     "name": "P7基本CPU强测",
-    "count": 224
+    "count": 230
   },
   "Q01": {
     "name": "syscall",

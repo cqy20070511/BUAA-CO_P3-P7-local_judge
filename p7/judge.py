@@ -26,6 +26,22 @@ def hexs(value):
     return f"{int(str(value), 16):08x}"
 
 
+def read_rtl_copy(path):
+    """Normalize only the temporary copy consumed by the UTF-8 WASM bridge."""
+    raw = path.read_bytes()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        try:
+            text = raw.decode("gb18030")
+        except UnicodeDecodeError as exc:
+            raise ValueError(f"{path.name} 无法按 UTF-8 或 GB18030 解码") from exc
+    encoded = text.encode("utf-8")
+    if encoded != raw:
+        path.write_bytes(encoded)
+    return text
+
+
 def prepare_sources(source, dest):
     source = Path(source).resolve()
     if source.is_file() and source.suffix.lower() == ".zip":
@@ -47,18 +63,22 @@ def prepare_sources(source, dest):
     else:
         raise ValueError("请选择源码目录、Verilog 文件或 ZIP")
     units = []
+    top_count = 0
+    for header in dest.rglob("*.vh"):
+        read_rtl_copy(header)
     for path in dest.rglob("*.v"):
         if re.search(r"(^tb[_.]|_tb(?:_|\.)|^testbench|^mips_txt)", path.name, re.I):
             continue
-        text = path.read_text(encoding="utf-8", errors="replace")
+        text = read_rtl_copy(path)
         stripped = re.sub(r"//[^\n]*|/\*.*?\*/", "", text, flags=re.S)
         bad = re.search(r"\$(display|write|monitor|strobe|finish|stop|fatal|readmemh|readmemb|fopen|system)\b", stripped)
         if bad:
             raise ValueError(f"{path.name} 含不允许的仿真任务 ${bad.group(1)}；P7 请只提交 CPU RTL")
+        top_count += len(re.findall(r"\bmodule\s+mips\b", stripped))
         units.append(path)
     if not units:
         raise ValueError("没有找到 RTL .v 文件")
-    if sum(bool(re.search(r"\bmodule\s+mips\b", p.read_text(errors="replace"))) for p in units) != 1:
+    if top_count != 1:
         raise ValueError("必须且只能有一个顶层 module mips")
     return units
 
@@ -118,16 +138,30 @@ def compare_exact(case, expected, parsed):
     return compare_exact_events(case, expected, grf, dm, ints, arms)
 
 
+def matches_grf(actual, exp):
+    return (actual[1] == hexs(exp["pc"]) and actual[2] == int(exp["reg"])
+            and actual[3] in [str(v).lower() for v in exp.get("allowed_values", [exp["value"]])])
+
+
 def compare_exact_events(case, expected, grf, dm, ints, arms):
     eg, ed, ei = expected.get("grf", []), expected.get("dm", []), expected.get("int", [])
-    if len(grf) != len(eg):
+    # Keep complete traces, never mix an EPC from one execution with a
+    # different number of instructions committed before the second IRQ.
+    candidates = [seq for seq in [eg, *expected.get("grf_alternatives", [])] if len(seq) == len(grf)]
+    if not candidates:
         return dict(status="WA", message=f"GRF 写入数不一致：期望 {len(eg)}，实际 {len(grf)}")
-    for index, (actual, exp) in enumerate(zip(grf, eg)):
-        allowed = [str(x).lower() for x in exp.get("allowed_values", [exp["value"]])]
-        if actual[1] != hexs(exp["pc"]) or actual[2] != int(exp["reg"]) or actual[3] not in allowed:
-            return dict(status="WA", message=f"第 {index + 1} 个 GRF 写入不一致",
+    for index, actual in enumerate(grf):
+        matching = [seq for seq in candidates if matches_grf(actual, seq[index])]
+        if not matching:
+            exp = next((seq[index] for seq in candidates if seq[index]["pc"] == actual[1]), candidates[0][index])
+            allowed = exp.get("allowed_values", [exp["value"]])
+            message = f"第 {index + 1} 个 GRF 写入不一致"
+            if actual[1] == exp["pc"] == case.get("labels", {}).get("read_epc") and actual[2] == exp["reg"]:
+                message = f"中断处理程序读出的 EPC 错误（第 {index + 1} 个 GRF 写入）"
+            return dict(status="WA", message=message,
                         expected=f'{exp["pc"]} ${exp["reg"]} <= {"|".join(allowed)}',
                         actual=f'{actual[1]} ${actual[2]} <= {actual[3]}')
+        candidates = matching
     if len(dm) != len(ed):
         return dict(status="WA", message=f"DM 写入数不一致：期望 {len(ed)}，实际 {len(dm)}")
     for index, (actual, exp) in enumerate(zip(dm, ed)):
@@ -172,26 +206,45 @@ def evaluate_timer(case, expected, parsed):
         if address < 0x3000:
             memory[address >> 2] = merged
     handler = hexs(case.get("labels", {}).get("handler", "00004180"))
-    entries = [item for item in grf if item[1] == handler]
-    if len(entries) != expected.get("handler_entries", len(entries)):
-        return dict(status="WA", message=f"handler 进入次数不一致：期望 {expected.get('handler_entries')}，实际 {len(entries)}")
-    for left, right in zip(entries, entries[1:]):
-        if right[0] - left[0] < expected.get("min_handler_gap_cycles", 0):
-            return dict(status="WA", message="连续 handler 入口间隔不足",
-                        expected=f">= {expected.get('min_handler_gap_cycles')}", actual=f"{right[0] - left[0]}")
-    cause = next((int(item[3], 16) for item in grf if item[1] == handler and item[2] == expected.get("cause_register")), None)
     epc_pc = hexs(int(handler, 16) + 4)
-    epc = next((int(item[3], 16) for item in grf if item[1] == epc_pc and item[2] == expected.get("epc_register")), None)
-    if cause is None or ((cause >> 2) & 0x1f) != expected.get("cause_exccode", 0):
-        return dict(status="WA", message="Cause.ExcCode 不符合 Timer 契约", expected=str(expected.get("cause_exccode")), actual="—" if cause is None else str((cause >> 2) & 0x1f))
-    if epc is None or epc < int(expected["allowed_epc_min"], 16) or epc > int(expected["allowed_epc_max"], 16) or epc & 3:
-        return dict(status="WA", message="EPC 不在允许的程序区间", expected=f'{expected["allowed_epc_min"]}..{expected["allowed_epc_max"]}', actual="—" if epc is None else hexs(epc))
+    entries = [i for i, event in enumerate(grf) if event[1] == handler]
+    epcs = [i for i, event in enumerate(grf) if event[1] == epc_pc]
+    required = expected["handler_entries"]
+    if len(entries) != required or len(epcs) != required:
+        return dict(status="WA", message="Timer 的 Cause / EPC 读回次数错误",
+                    expected=f"各 {required} 次", actual=f"Cause {len(entries)} 次，EPC {len(epcs)} 次")
+    branches = {int(pc, 16) for pc in expected["branch_pcs"]}
+    low, high = int(expected["allowed_epc_min"], 16), int(expected["allowed_epc_max"], 16)
+    for n, (ci, ei) in enumerate(zip(entries, epcs), 1):
+        tag = f"第 {n} 次 Timer 中断"
+        if (ei != ci + 1 or grf[ei][0] <= grf[ci][0] or grf[ci][2] != expected["cause_register"]
+                or grf[ei][2] != expected["epc_register"]):
+            return dict(status="WA", message=f"{tag}的 Cause / EPC 顺序或写回寄存器错误")
+        cause, epc = int(grf[ci][3], 16), int(grf[ei][3], 16)
+        if ((cause >> 2) & 0x1f) != expected["cause_exccode"]:
+            return dict(status="WA", message=f"{tag}的 Cause.ExcCode 错误",
+                        expected=str(expected["cause_exccode"]), actual=str((cause >> 2) & 0x1f))
+        if cause & ~(0x8000007c | expected["timer_ip_mask"]):
+            return dict(status="WA", message=f"{tag}的 Cause 含无来源的 IP 或非零保留位", actual=hexs(cause))
+        if epc & 3 or not low <= epc <= high:
+            return dict(status="WA", message=f"{tag}的 EPC 未对齐或超出程序区间",
+                        expected=f'{hexs(low)}..{hexs(high)}', actual=hexs(epc))
+        # These timer loops have no jump into a delay slot. In a slot the
+        # saved EPC is always the preceding branch, never the slot itself.
+        if (cause >> 31 and epc not in branches) or epc - 4 in branches:
+            return dict(status="WA", message=f"{tag}的 BD 与 EPC 不匹配",
+                        actual=f"BD={cause >> 31}, EPC={hexs(epc)}")
+    for left, right in zip(entries, entries[1:]):
+        gap = grf[right][0] - grf[left][0]
+        if gap < expected.get("min_handler_gap_cycles", 0):
+            return dict(status="WA", message="连续 handler 入口间隔不足",
+                        expected=f">= {expected['min_handler_gap_cycles']}", actual=str(gap))
     for check in expected.get("read_checks", []):
         target_pc, reg = hexs(check["pc"]), int(check["reg"])
         values = [int(item[3], 16) for item in grf if item[1] == target_pc and item[2] == reg]
-        if not values:
-            return dict(status="WA", message=f"没有观察到 {check['purpose']}")
-        value = values[-1]
+        if len(values) != 1:
+            return dict(status="WA", message=f"{check['purpose']} 的读回次数错误", expected="1", actual=str(len(values)))
+        value = values[0]
         if value < check["minimum"] or value > check["maximum"]:
             return dict(status="WA", message=f'{check["purpose"]} 超出范围',
                         expected=f'{check["minimum"]}..{check["maximum"]}', actual=str(value))
@@ -230,6 +283,10 @@ def judge(problem, source, on_result=None, timeout=25, save=True, case_ids=None)
     if not spec:
         raise ValueError("题号不存在")
     cases = [case for case in spec["cases"] if not case_ids or case["id"] in case_ids]
+    for case in cases:
+        folder = ROOT / spec["path"] / case["id"]
+        if not all((folder / name).is_file() for name in ("code.txt", "expected.json")):
+            raise ValueError(f"缺少 P7 测试数据 {case['id']}，请在仓库根目录运行 python prepare_data.py")
     root = ROOT / "runs"
     root.mkdir(exist_ok=True)
     record = root / (time.strftime("%Y%m%d_%H%M%S") + "_" + spec["id"] + "_" + str(time.time_ns() % 1000000))
@@ -274,9 +331,13 @@ def judge(problem, source, on_result=None, timeout=25, save=True, case_ids=None)
                 args += ["+budget=" + str(case["cycles"]), "+finish_pc=" + str(case["finish_pc"])]
                 irqs = case.get("interrupts") or []
                 if irqs:
+                    if len(irqs) > 8:
+                        raise ValueError(f"{case['id']} 外部中断规则超过 8 条")
                     args.append("+irq_count=" + str(len(irqs)))
-                    for index, item in enumerate(irqs[:8]):
+                    for index, item in enumerate(irqs):
                         args.append(f"+irq{index}=" + str(item["target_pc"]))
+                        if item.get("delay_cycles"):
+                            args.append(f"+irq_delay{index}={int(item['delay_cycles'])}")
                 mid = case.get("mid_reset")
                 if mid:
                     args += ["+mid_reset=1", "+reset_pc=" + str(mid["target_pc"]),
